@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/webrtc/webrtc-java.iml" filepath="$PROJECT_DIR$/webrtc/webrtc-java.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-demo/webrtc-java-demo.iml" filepath="$PROJECT_DIR$/webrtc-demo/webrtc-java-demo.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-demo/webrtc-demo-api/webrtc-java-demo-api.iml" filepath="$PROJECT_DIR$/webrtc-demo/webrtc-demo-api/webrtc-java-demo-api.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-demo/webrtc-demo-javafx/webrtc-java-demo-javafx.iml" filepath="$PROJECT_DIR$/webrtc-demo/webrtc-demo-javafx/webrtc-java-demo-javafx.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-jni/webrtc-java-jni.iml" filepath="$PROJECT_DIR$/webrtc-jni/webrtc-java-jni.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-java-parent.iml" filepath="$PROJECT_DIR$/webrtc-java-parent.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-demo/webrtc-sfu/webrtc-sfu.iml" filepath="$PROJECT_DIR$/webrtc-demo/webrtc-sfu/webrtc-sfu.iml" />
+    </modules>
+  </component>
+</project>

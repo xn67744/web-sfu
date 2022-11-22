@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Realtime communication with WebRTC</title>
+  <link rel="stylesheet" href="css/main.css" />
+</head>
+
+<body>
+  <h1>Realtime communication with WebRTC</h1>
+
+  <video id="localVideo" autoplay playsinline></video>
+  <video id="remoteVideo" autoplay playsinline></video>
+
+  <div>
+	<input type="text" id="wsaddr" value="wss://10.168.7.160/websocket/1" width="300" height="48">
+	<button id="wsButton">创建WS连接</button></br>
+    <button id="startButton">Start</button></br>
+    <button id="callButton">Call</button></br>
+    <button id="getVideoButton">GetVideo</button></br>
+    <button id="hangupButton">Hang Up</button></br>
+	remote sdp:<textarea id="remoteSdpText"></textarea>
+    <button id="sdp2Local">set PeerConnection remoteSdp</button></br>
+   <!--<button id="sdp2Remote">设置远程PeerConnection所需要的sdp</button>-->
+	ice:<textarea id="iceText"/></textarea>
+    <button id="ice2Remote">set LocalPeerConnection ice</button></br>
+  </div>
+
+  <script src="https://webrtc.github.io/adapter/adapter-latest.js"></script>
+  <script src="js/main2.js"></script>
+</body>
+</html>

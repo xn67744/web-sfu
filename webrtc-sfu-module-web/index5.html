@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta content="always" name="referrer">
+<meta name="theme-color" content="#ffffff">
+  <title>Realtime communication with WebRTC</title>
+  <link rel="stylesheet" href="css/main.css" />
+  <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
+  <script>
+            eruda.init()
+  </script>
+</head>
+
+<body>
+  <h1>Realtime communication with WebRTC</h1>
+  <div id="videos">
+    <video id="localVideo" autoplay></video>
+  </div>
+  
+  <!--<div>
+    <video id="videoFile" controls loop>
+		<source src="/step-02/video/movie.mp4" type="video/mp4">
+	</video>
+  </div>-->
+  </br>
+  </br>
+  <div>
+	<input type="text" id="wsaddr" value="wss://10.168.7.87/websocket/1" style="width:250px;">
+	<button id="wsButton">建立WS连接</button></br></br>
+	<div id="getMembers"></div>
+	<button id="memberButton">获取在线所有成员</button></br></br>
+    <button id="startButton">开启本地视频</button></br></br>
+    <button id="sendButton">创建呼叫端</button></br></br>
+	<button id="reciveButton">创建接收端</button></br></br>
+    <input type="text" id="videoNO" style="width:50px;" />
+	<button id="pushButton">推流</button></br></br>
+	<button id="pullButton">拉流</button></br></br>
+    <button id="closeVideoButton">关闭视频</button></br></br>
+    <button id="openVideoButton">开启视频</button></br></br>
+	<button id="closeAudioButton">关闭音频</button></br></br>
+    <button id="openAudioButton">开启音频</button></br></br>
+    <input type="text" id="definitionValue" style="width:50px;" />
+    <button id="definitionButton">清晰度</button></br>
+    <button id="recordstream">记录流</button></br>
+    <button id="shareVideo">共享本地视频</button></br>
+  </div>
+  <script src="https://webrtc.github.io/adapter/adapter-latest.js"></script>
+  <script src="js/main5.js"></script>
+</body>
+</html>

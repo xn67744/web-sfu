@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/webrtc-java-demo.iml" filepath="$PROJECT_DIR$/webrtc-java-demo.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-demo-api/webrtc-java-demo-api.iml" filepath="$PROJECT_DIR$/webrtc-demo-api/webrtc-java-demo-api.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-demo-javafx/webrtc-java-demo-javafx.iml" filepath="$PROJECT_DIR$/webrtc-demo-javafx/webrtc-java-demo-javafx.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-sfu/webrtc-sfu.iml" filepath="$PROJECT_DIR$/webrtc-sfu/webrtc-sfu.iml" />
+    </modules>
+  </component>
+</project>
