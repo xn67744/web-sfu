@@ -28,6 +28,9 @@ import lombok.Data;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+/**
+ * PC的extends
+ */
 @Data
 public class NewPeerConnectionContext {
 

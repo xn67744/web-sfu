@@ -16,7 +16,8 @@ import dev.onvoid.webrtc.sfu.enums.MsgType;
 import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.model.NewRTCIceCandidate;
 import dev.onvoid.webrtc.sfu.model.WSMessage;
-import dev.onvoid.webrtc.sfu.service.NewCreateSDObserver;
+import dev.onvoid.webrtc.sfu.observers.CreateSDObserver;
+import dev.onvoid.webrtc.sfu.observers.SetSDObserver;
 import dev.onvoid.webrtc.sfu.websocket.SignalHandle;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,8 +26,6 @@ import java.lang.System.Logger.Level;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
@@ -41,15 +40,19 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
 
     private final Configuration config;
 
+    public RTCRtpTransceiverDirection audioDirection;
+
+    public RTCRtpTransceiverDirection videoDirection;
+
     private final NewContact contact;
 
     private RTCPeerConnection peerConnection;
 
-    private RTCDataChannel dataChannel;
+    private RTCDataChannel localdataChannel;
 
     private RTCDataChannel remoteDataChannel;
 
-    PeerConnectionFactory factory;
+    private PeerConnectionFactory factory;
     /*
      * Queued remote ICE candidates are consumed only after both local and
      * remote descriptions are set. Similarly local ICE candidates are sent to
@@ -57,18 +60,14 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      */
     private List<RTCIceCandidate> queuedRemoteCandidates;
 
-    private NewPeerConnectionContext peerConnectionContext;
-
-    private VideoDesktopSource desktopSource;
-
     private VideoDeviceSource videoSource;
 
+    private String socketId;
+
     public NewPeerConnectionClient(Configuration config, NewContact contact,
-                                NewPeerConnectionContext context,
                                 ExecutorService executor) {
         this.config = config;
         this.contact = contact;
-        this.peerConnectionContext = context;
         this.executor = executor;
         this.queuedRemoteCandidates = new ArrayList<>();
         executeAndWait(() -> {
@@ -110,6 +109,383 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         return peerConnection;
     }
 
+
+    /**
+     * 设置推送流的声音
+     * @param active
+     */
+    public void setMicrophoneActive(boolean active) {
+        RTCRtpSender[] senders = peerConnection.getSenders();
+
+        if (nonNull(senders)) {
+            for (RTCRtpSender sender : senders) {
+                MediaStreamTrack track = sender.getTrack();
+
+                if (track.getKind().equals(MediaStreamTrack.AUDIO_TRACK_KIND)) {
+                    track.setEnabled(active);
+
+                    LOGGER.log(Level.INFO, "Track \"{0}\" set enabled to \"{1}\"",
+                            track.getId(), active);
+                }
+            }
+        }
+    }
+
+    /**
+     * 设置推送流的画面
+     * @param active
+     */
+    public void setCameraActive(boolean active) {
+        RTCRtpSender[] senders = peerConnection.getSenders();
+
+        if (nonNull(senders)) {
+            for (RTCRtpSender sender : senders) {
+                MediaStreamTrack track = sender.getTrack();
+
+                if (track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
+                    track.setEnabled(active);
+
+                    LOGGER.log(Level.INFO, "Track \"{0}\" set enabled to \"{1}\"",
+                            track.getId(), active);
+                }
+            }
+        }
+    }
+
+    /**
+     * 关闭当前的pc
+     * @return
+     */
+    public CompletableFuture<Void> close() {
+        return CompletableFuture.runAsync(() -> {
+            if (nonNull(videoSource)) {
+                videoSource.stop();
+                videoSource.dispose();
+                videoSource = null;
+            }
+            if (nonNull(remoteDataChannel)) {
+                remoteDataChannel.unregisterObserver();
+                remoteDataChannel.close();
+                remoteDataChannel.dispose();
+                remoteDataChannel = null;
+            }
+            if (nonNull(peerConnection)) {
+                if(!RTCPeerConnectionState.FAILED.equals(peerConnection.getConnectionState())
+                        && !RTCPeerConnectionState.CLOSED.equals(peerConnection.getConnectionState())
+                ){
+                    log.info("peerConnection " + peerConnection.getLocalDescription().sdpType.name() + " close");
+                    peerConnection.close();
+                }
+                peerConnection = null;
+            }
+//            if (nonNull(factory)) {
+//                factory.dispose();
+//                factory = null;
+//            }
+        }, executor);
+    }
+
+    /**
+     * 创建呼叫并生成offer发送给对端
+     */
+    public void initCall() {
+
+        //生成dataChannel
+        addDataChannel();
+        //创建邀请
+        createOffer();
+    }
+
+    /**
+     * 创建offer
+     */
+    public void createOffer() {
+        RTCOfferOptions options = new RTCOfferOptions();
+        options.iceRestart = true;
+        peerConnection.createOffer(options, new CreateSDObserver(this, executor));
+    }
+
+
+    /**
+     * 设置远程pc的sdp
+     * @param description
+     */
+    public void setSessionDescription(RTCSessionDescription description) {
+        execute(() -> {
+            boolean receivingCall = description.sdpType == RTCSdpType.OFFER;
+
+            peerConnection.setRemoteDescription(description, new SetSDObserver() {
+                @Override
+                public void onSuccess() {
+                    super.onSuccess();
+                    log.debug("peerConnection "+contact.getType()+" local:" + peerConnection.getLocalDescription() + ", remote:" + peerConnection.getRemoteDescription());
+                    if (receivingCall) {
+                        addDataChannel();
+                        //应答
+                        createAnswer();
+                    }
+                }
+            });
+        });
+    }
+
+    /**
+     * 新增远程candidate
+     * @param candidate
+     */
+    public void addIceCandidate(RTCIceCandidate candidate) {
+        execute(() -> {
+            if (nonNull(queuedRemoteCandidates)) {
+                queuedRemoteCandidates.add(candidate);
+            }
+            else {
+                peerConnection.addIceCandidate(candidate);
+            }
+        });
+    }
+
+
+    /**
+     * 删除远程candidate
+     * @param candidates
+     */
+    public void removeIceCandidates(RTCIceCandidate[] candidates) {
+        execute(() -> {
+            drainIceCandidates();
+            peerConnection.removeIceCandidates(candidates);
+        });
+    }
+
+    public NewContact getNewContact(){
+        return contact;
+    }
+
+    /**
+     * 初始化音视频媒体
+     */
+    private void initMedia() {
+        addAudio(audioDirection);
+        addVideo(videoDirection);
+    }
+
+    /**
+     * 创建音频流
+     * @param direction
+     */
+    private void addAudio(RTCRtpTransceiverDirection direction) {
+        if (direction == RTCRtpTransceiverDirection.INACTIVE) {
+            return;
+        }
+
+        AudioOptions audioOptions = new AudioOptions();
+
+        if (direction != RTCRtpTransceiverDirection.SEND_ONLY) {
+            audioOptions.echoCancellation = true;
+            audioOptions.noiseSuppression = true;
+        }
+
+        AudioTrackSource audioSource = factory.createAudioSource(audioOptions);
+        AudioTrack audioTrack = factory.createAudioTrack("audioTrack", audioSource);
+
+        peerConnection.addTrack(audioTrack, List.of("stream"));
+
+        for (RTCRtpTransceiver transceiver : peerConnection.getTransceivers()) {
+            MediaStreamTrack track = transceiver.getSender().getTrack();
+            if (nonNull(track) && track.getKind().equals(MediaStreamTrack.AUDIO_TRACK_KIND)) {
+                transceiver.setDirection(direction);
+                break;
+            }
+        }
+    }
+
+    /**
+     * 创建视频流
+     * @param direction
+     */
+    private void addVideo(RTCRtpTransceiverDirection direction) {
+        if (direction == RTCRtpTransceiverDirection.INACTIVE) {
+            return;
+        }
+
+        VideoConfiguration videoConfig = config.getVideoConfiguration();
+        VideoDevice device = videoConfig.getCaptureDevice();
+        VideoCaptureCapability capability = videoConfig.getCaptureCapability();
+
+        videoSource = new VideoDeviceSource();
+
+        if (nonNull(device)) {
+            videoSource.setVideoCaptureDevice(device);
+        }
+        if (nonNull(capability)) {
+            videoSource.setVideoCaptureCapability(capability);
+        }
+
+        VideoTrack videoTrack = factory.createVideoTrack("videoTrack", videoSource);
+
+        if (direction == RTCRtpTransceiverDirection.SEND_ONLY ||
+                direction == RTCRtpTransceiverDirection.SEND_RECV) {
+            videoSource.start();
+        }
+
+        peerConnection.addTrack(videoTrack, List.of("stream"));
+
+        for (RTCRtpTransceiver transceiver : peerConnection.getTransceivers()) {
+            MediaStreamTrack track = transceiver.getSender().getTrack();
+
+            if (nonNull(track) && track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
+                transceiver.setDirection(direction);
+                break;
+            }
+        }
+    }
+
+    /**
+     * pc上新增一个通道
+     */
+    private void addDataChannel() {
+        RTCDataChannelInit dict = new RTCDataChannelInit();
+        dict.protocol = "demo-messaging";
+
+        localdataChannel = peerConnection.createDataChannel("data", dict);
+    }
+
+    /**
+     * 初始话数据通道,其实是对其组监听
+     * @param channel
+     */
+    private void initDataChannel(final RTCDataChannel channel) {
+        channel.registerObserver(new RTCDataChannelObserver() {
+
+            @Override
+            public void onBufferedAmountChange(long previousAmount) {
+                execute(() -> {
+                    LOGGER.log(Level.INFO, "RTCDataChannel \"{0}\" buffered amount changed to {1}",
+                            channel.getLabel(),
+                            previousAmount);
+                });
+            }
+
+            @Override
+            public void onStateChange() {
+                execute(() -> {
+                    LOGGER.log(Level.INFO, "RTCDataChannel \"{0}\" state: {1}",
+                            channel.getLabel(),
+                            channel.getState());
+                });
+            }
+
+            @Override
+            public void onMessage(RTCDataChannelBuffer buffer) {
+                execute(() -> {
+                    try {
+                        System.out.println("有消息来了");
+                        //decodeMessage(buffer);
+                    }
+                    catch (Exception e) {
+                        LOGGER.log(Level.ERROR, "Decode data channel message failed", e);
+                    }
+                });
+            }
+        });
+    }
+
+    /**
+     * 获取pc的当前状态
+     */
+    private void getStats() {
+        execute(() -> {
+            peerConnection.getStats(report -> {
+                if (nonNull(peerConnectionContext.onStatsReport)) {
+                    peerConnectionContext.onStatsReport.accept(report);
+                }
+            });
+        });
+    }
+
+    /**
+     * 新增candidate队列
+     */
+    public void drainIceCandidates() {
+        if (nonNull(queuedRemoteCandidates)) {
+            LOGGER.log(Level.INFO, "Add " + queuedRemoteCandidates.size() + " remote candidates");
+            queuedRemoteCandidates.forEach(peerConnection::addIceCandidate);
+            queuedRemoteCandidates = null;
+        }
+    }
+
+    /**
+     * 创建offer
+     */
+    private void createAnswer() {
+        peerConnection.createAnswer(new RTCAnswerOptions(), new CreateSDObserver(this, executor));
+    }
+
+    /**
+     * 设置本地的sdp
+     *
+     * @param description
+     */
+    private void setLocalDescription(RTCSessionDescription description) {
+        peerConnection.setLocalDescription(description, new SetSDObserver(this, executor));
+    }
+
+    public void sendWSMsgById(WSMessage wsMsg){
+        EndPointClient client = SignalHandle.clientMap.get(contact.getWebsockId());
+        if(null == client){
+            log.error("wsId:"+contact.getWebsockId()+" no client!");
+            return;
+        }
+        Session session = client.getWebSocketSession();
+        if(null == session || !session.isOpen()){
+            log.error("wsId:"+contact.getWebsockId()+" websocket is closed!");
+            return;
+        }
+        session.getAsyncRemote().sendText(JSONObject.toJSONString(wsMsg));
+    }
+
+//    /**
+//     * 通知其他的
+//     * @param consumer
+//     * @param value
+//     * @param <T>
+//     */
+//    private <T> void notify(Consumer<T> consumer, T value) {
+//        if (nonNull(consumer)) {
+//            execute(() -> consumer.accept(value));
+//        }
+//    }
+//
+//    private <T> void notify(BiConsumer<NewContact, T> consumer, T value) {
+//        if (nonNull(consumer)) {
+//            execute(() -> consumer.accept(contact, value));
+//        }
+//    }
+
+    private void execute(Runnable runnable) {
+        executor.execute(runnable);
+    }
+
+    private void executeAndWait(Runnable runnable) {
+        try {
+            executor.submit(runnable).get();
+        }
+        catch (Exception e) {
+            LOGGER.log(Level.ERROR, "Execute task failed");
+        }
+    }
+
+    /**
+     * 删除所有的ice
+     */
+    public void removeAllIceCandidates() {
+        if(null != queuedRemoteCandidates) {
+            peerConnection.removeIceCandidates(queuedRemoteCandidates.toArray(new RTCIceCandidate[queuedRemoteCandidates.size()]));
+        }
+    }
+
+
+
+    /******************************************************************监听*****************************************************/
     /**
      * 对onRenegotiationNeeded时间进行监听
      */
@@ -128,7 +504,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
     @Override
     public void onConnectionChange(RTCPeerConnectionState state) {
         LOGGER.log(Level.DEBUG, " ===>onConnectionChange");
-        notify(peerConnectionContext.onPeerConnectionState, state);
+        notify(onPeerConnectionState, state);
     }
 
     /**
@@ -263,439 +639,5 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             notify(peerConnectionContext.onRemoteVideoStream, false);
         }
     }
-
-
-    /**
-     * 设置推送流的声音
-     * @param active
-     */
-    public void setMicrophoneActive(boolean active) {
-        RTCRtpSender[] senders = peerConnection.getSenders();
-
-        if (nonNull(senders)) {
-            for (RTCRtpSender sender : senders) {
-                MediaStreamTrack track = sender.getTrack();
-
-                if (track.getKind().equals(MediaStreamTrack.AUDIO_TRACK_KIND)) {
-                    track.setEnabled(active);
-
-                    LOGGER.log(Level.INFO, "Track \"{0}\" set enabled to \"{1}\"",
-                            track.getId(), active);
-                }
-            }
-        }
-    }
-
-    /**
-     * 设置推送流的画面
-     * @param active
-     */
-    public void setCameraActive(boolean active) {
-        RTCRtpSender[] senders = peerConnection.getSenders();
-
-        if (nonNull(senders)) {
-            for (RTCRtpSender sender : senders) {
-                MediaStreamTrack track = sender.getTrack();
-
-                if (track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
-                    track.setEnabled(active);
-
-                    LOGGER.log(Level.INFO, "Track \"{0}\" set enabled to \"{1}\"",
-                            track.getId(), active);
-                }
-            }
-        }
-    }
-
-    /**
-     * 关闭当前的pc
-     * @return
-     */
-    public CompletableFuture<Void> close() {
-        return CompletableFuture.runAsync(() -> {
-            if (nonNull(videoSource)) {
-                videoSource.stop();
-                videoSource.dispose();
-                videoSource = null;
-            }
-            if (nonNull(dataChannel)) {
-                dataChannel.unregisterObserver();
-                dataChannel.close();
-                dataChannel.dispose();
-                dataChannel = null;
-            }
-            if (nonNull(remoteDataChannel)) {
-                remoteDataChannel.unregisterObserver();
-                remoteDataChannel.close();
-                remoteDataChannel.dispose();
-                remoteDataChannel = null;
-            }
-            if (nonNull(peerConnection)) {
-                if(!RTCPeerConnectionState.FAILED.equals(peerConnection.getConnectionState())
-                        && !RTCPeerConnectionState.CLOSED.equals(peerConnection.getConnectionState())
-                ){
-                    log.info("peerConnection " + peerConnection.getLocalDescription().sdpType.name() + " close");
-                    peerConnection.close();
-                }
-                peerConnection = null;
-            }
-//            if (nonNull(factory)) {
-//                factory.dispose();
-//                factory = null;
-//            }
-        }, executor);
-    }
-
-    /**
-     * 创建呼叫并生成offer发送给对端
-     */
-    public void initCall() {
-
-        //生成dataChannel
-        addDataChannel();
-        //创建邀请
-        createOffer();
-    }
-
-    /**
-     * 创建offer
-     */
-    public void createOffer() {
-        RTCOfferOptions options = new RTCOfferOptions();
-        options.iceRestart = true;
-        peerConnection.createOffer(options, new CreateSDObserver());
-    }
-
-
-    /**
-     * 设置远程pc的sdp
-     * @param description
-     */
-    public void setSessionDescription(RTCSessionDescription description) {
-        execute(() -> {
-            boolean receivingCall = description.sdpType == RTCSdpType.OFFER;
-
-            peerConnection.setRemoteDescription(description, new SetSDObserver() {
-                @Override
-                public void onSuccess() {
-                    super.onSuccess();
-                    log.debug("peerConnection "+contact.getType()+" local:" + peerConnection.getLocalDescription() + ", remote:" + peerConnection.getRemoteDescription());
-                    if (receivingCall) {
-                        addDataChannel();
-                        //应答
-                        createAnswer();
-                    }
-                }
-            });
-        });
-    }
-
-    /**
-     * 新增远程candidate
-     * @param candidate
-     */
-    public void addIceCandidate(RTCIceCandidate candidate) {
-        execute(() -> {
-            if (nonNull(queuedRemoteCandidates)) {
-                queuedRemoteCandidates.add(candidate);
-            }
-            else {
-                peerConnection.addIceCandidate(candidate);
-            }
-        });
-    }
-
-
-    /**
-     * 删除远程candidate
-     * @param candidates
-     */
-    public void removeIceCandidates(RTCIceCandidate[] candidates) {
-        execute(() -> {
-            drainIceCandidates();
-            peerConnection.removeIceCandidates(candidates);
-        });
-    }
-
-    public NewContact getNewContact(){
-        return contact;
-    }
-
-    /**
-     * 初始化音视频媒体
-     */
-    private void initMedia() {
-        addAudio(peerConnectionContext.audioDirection);
-        addVideo(peerConnectionContext.videoDirection);
-    }
-
-    /**
-     * 创建音频流
-     * @param direction
-     */
-    private void addAudio(RTCRtpTransceiverDirection direction) {
-        if (direction == RTCRtpTransceiverDirection.INACTIVE) {
-            return;
-        }
-
-        AudioOptions audioOptions = new AudioOptions();
-
-        if (direction != RTCRtpTransceiverDirection.SEND_ONLY) {
-            audioOptions.echoCancellation = true;
-            audioOptions.noiseSuppression = true;
-        }
-
-        AudioTrackSource audioSource = factory.createAudioSource(audioOptions);
-        AudioTrack audioTrack = factory.createAudioTrack("audioTrack", audioSource);
-
-        peerConnection.addTrack(audioTrack, List.of("stream"));
-
-        for (RTCRtpTransceiver transceiver : peerConnection.getTransceivers()) {
-            MediaStreamTrack track = transceiver.getSender().getTrack();
-            if (nonNull(track) && track.getKind().equals(MediaStreamTrack.AUDIO_TRACK_KIND)) {
-                transceiver.setDirection(direction);
-                break;
-            }
-        }
-    }
-
-    /**
-     * 创建视频流
-     * @param direction
-     */
-    private void addVideo(RTCRtpTransceiverDirection direction) {
-        if (direction == RTCRtpTransceiverDirection.INACTIVE) {
-            return;
-        }
-
-        VideoConfiguration videoConfig = config.getVideoConfiguration();
-        VideoDevice device = videoConfig.getCaptureDevice();
-        VideoCaptureCapability capability = videoConfig.getCaptureCapability();
-
-        videoSource = new VideoDeviceSource();
-
-        if (nonNull(device)) {
-            videoSource.setVideoCaptureDevice(device);
-        }
-        if (nonNull(capability)) {
-            videoSource.setVideoCaptureCapability(capability);
-        }
-
-        VideoTrack videoTrack = factory.createVideoTrack("videoTrack", videoSource);
-
-        if (direction == RTCRtpTransceiverDirection.SEND_ONLY ||
-                direction == RTCRtpTransceiverDirection.SEND_RECV) {
-            videoSource.start();
-        }
-
-        peerConnection.addTrack(videoTrack, List.of("stream"));
-
-        for (RTCRtpTransceiver transceiver : peerConnection.getTransceivers()) {
-            MediaStreamTrack track = transceiver.getSender().getTrack();
-
-            if (nonNull(track) && track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
-                transceiver.setDirection(direction);
-                break;
-            }
-        }
-    }
-
-    /**
-     * pc上新增一个通道
-     */
-    private void addDataChannel() {
-        RTCDataChannelInit dict = new RTCDataChannelInit();
-        dict.protocol = "demo-messaging";
-
-        dataChannel = peerConnection.createDataChannel("data", dict);
-    }
-
-    /**
-     * 初始话数据通道,其实是对其组监听
-     * @param channel
-     */
-    private void initDataChannel(final RTCDataChannel channel) {
-        channel.registerObserver(new RTCDataChannelObserver() {
-
-            @Override
-            public void onBufferedAmountChange(long previousAmount) {
-                execute(() -> {
-                    LOGGER.log(Level.INFO, "RTCDataChannel \"{0}\" buffered amount changed to {1}",
-                            channel.getLabel(),
-                            previousAmount);
-                });
-            }
-
-            @Override
-            public void onStateChange() {
-                execute(() -> {
-                    LOGGER.log(Level.INFO, "RTCDataChannel \"{0}\" state: {1}",
-                            channel.getLabel(),
-                            channel.getState());
-                });
-            }
-
-            @Override
-            public void onMessage(RTCDataChannelBuffer buffer) {
-                execute(() -> {
-                    try {
-                        System.out.println("有消息来了");
-                        //decodeMessage(buffer);
-                    }
-                    catch (Exception e) {
-                        LOGGER.log(Level.ERROR, "Decode data channel message failed", e);
-                    }
-                });
-            }
-        });
-    }
-
-    /**
-     * 获取pc的当前状态
-     */
-    private void getStats() {
-        execute(() -> {
-            peerConnection.getStats(report -> {
-                if (nonNull(peerConnectionContext.onStatsReport)) {
-                    peerConnectionContext.onStatsReport.accept(report);
-                }
-            });
-        });
-    }
-
-    /**
-     * 新增candidate队列
-     */
-    private void drainIceCandidates() {
-        if (nonNull(queuedRemoteCandidates)) {
-            LOGGER.log(Level.INFO, "Add " + queuedRemoteCandidates.size() + " remote candidates");
-
-            queuedRemoteCandidates.forEach(peerConnection::addIceCandidate);
-            queuedRemoteCandidates = null;
-        }
-    }
-
-    /**
-     * 创建offer
-     */
-    private void createAnswer() {
-        RTCAnswerOptions options = new RTCAnswerOptions();
-        peerConnection.createAnswer(options, new NewCreateSDObserver(peerConnection, this, executor));
-    }
-
-    /**
-     * 设置本地的sdp
-     *
-     * @param description
-     */
-    private void setLocalDescription(RTCSessionDescription description) {
-        peerConnection.setLocalDescription(description, new SetSDObserver() {
-
-            @Override
-            public void onSuccess() {
-                super.onSuccess();
-                try {
-                    sendWSMsgById(new WSMessage(MsgType.sdp, JSONObject.toJSONString(description), ""));
-                }
-                catch (Exception e) {
-                    LOGGER.log(Level.ERROR, "Send RTCSessionDescription failed", e);
-                }
-            }
-        });
-    }
-
-    public void sendWSMsgById(WSMessage wsMsg){
-        EndPointClient client = SignalHandle.clientMap.get(contact.getWebsockId());
-        if(null == client){
-            log.error("wsId:"+contact.getWebsockId()+" no client!");
-            return;
-        }
-        Session session = client.getWebSocketSession();
-        if(null == session || !session.isOpen()){
-            log.error("wsId:"+contact.getWebsockId()+" websocket is closed!");
-            return;
-        }
-        session.getAsyncRemote().sendText(JSONObject.toJSONString(wsMsg));
-    }
-
-    /**
-     * 通知其他的
-     * @param consumer
-     * @param value
-     * @param <T>
-     */
-    private <T> void notify(Consumer<T> consumer, T value) {
-        if (nonNull(consumer)) {
-            execute(() -> consumer.accept(value));
-        }
-    }
-
-    private <T> void notify(BiConsumer<NewContact, T> consumer, T value) {
-        if (nonNull(consumer)) {
-            execute(() -> consumer.accept(contact, value));
-        }
-    }
-
-    private void execute(Runnable runnable) {
-        executor.execute(runnable);
-    }
-
-    private void executeAndWait(Runnable runnable) {
-        try {
-            executor.submit(runnable).get();
-        }
-        catch (Exception e) {
-            LOGGER.log(Level.ERROR, "Execute task failed");
-        }
-    }
-
-    /**
-     * 删除所有的ice
-     */
-    public void removeAllIceCandidates() {
-        if(null != queuedRemoteCandidates) {
-            peerConnection.removeIceCandidates(queuedRemoteCandidates.toArray(new RTCIceCandidate[queuedRemoteCandidates.size()]));
-        }
-    }
-
-
-    private class CreateSDObserver implements CreateSessionDescriptionObserver {
-        @Override
-        public void onSuccess(RTCSessionDescription description) {
-            log.info(description.sdp);
-            execute(() -> {
-                setLocalDescription(description);
-            });
-        }
-
-        @Override
-        public void onFailure(String error) {
-            execute(() -> {
-                LOGGER.log(Level.ERROR, "Create RTCSessionDescription failed: " + error);
-            });
-        }
-
-    }
-
-
-
-    private class SetSDObserver implements SetSessionDescriptionObserver {
-        @Override
-        public void onSuccess() {
-            execute(() -> {
-                if (nonNull(peerConnection.getLocalDescription()) &&
-                        nonNull(peerConnection.getRemoteDescription())) {
-                    drainIceCandidates();
-                }
-            });
-        }
-        @Override
-        public void onFailure(String error) {
-            execute(() -> {
-                LOGGER.log(Level.ERROR, "Set RTCSessionDescription failed: " + error);
-            });
-        }
-    }
-
 
 }

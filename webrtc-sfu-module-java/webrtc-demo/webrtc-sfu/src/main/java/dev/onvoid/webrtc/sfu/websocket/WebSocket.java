@@ -1,24 +1,16 @@
 package dev.onvoid.webrtc.sfu.websocket;
 
-import dev.onvoid.webrtc.demo.config.Configuration;
-import dev.onvoid.webrtc.demo.net.PeerConnectionClient;
-import dev.onvoid.webrtc.sfu.model.NewContact;
-import dev.onvoid.webrtc.sfu.net.EndPointClient;
-import dev.onvoid.webrtc.sfu.net.NewPeerConnectionClient;
-import dev.onvoid.webrtc.sfu.net.NewPeerConnectionContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.stereotype.Service;
 
 import javax.websocket.*;
 import javax.websocket.server.PathParam;
 import javax.websocket.server.ServerEndpoint;
-import java.util.concurrent.Executors;
 
 @Component
 @Slf4j
-@ServerEndpoint("/websocket/{userId}")  // 接口路径 ws://localhost:8087/webSocket/userId;
+@ServerEndpoint("/websocket/{singleServerId}")  // 接口路径 ws://localhost:8087/webSocket/userId;
 public class WebSocket {
 
 
@@ -38,13 +30,10 @@ public class WebSocket {
      * 链接成功调用的方法
      */
     @OnOpen
-    public void onOpen(Session session, @PathParam(value="userId")String userId) {
+    public void onOpen(Session session, @PathParam(value="singleServerId")String singleServerId) {
         try {
-            EndPointClient endPointClient = new EndPointClient();
-            endPointClient.setUserId(userId);
-            endPointClient.setWebSocketSession(session);
-            SignalHandle.clientMap.put(session.getId(), endPointClient);
-            log.info("【websocket消息】有新的连接，总数为:"+SignalHandle.clientMap.size());
+            SignalHandle.sessionMap.put(singleServerId, session);
+            log.info("【websocket消息】有新的连接，总数为:"+SignalHandle.sessionMap.size());
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -56,7 +45,7 @@ public class WebSocket {
     @OnClose
     public void onClose(Session session, CloseReason closeReason) {
         try {
-            EndPointClient client = SignalHandle.clientMap.get(session.getId());
+            SignalHandle.clientMap.get(session.getId());
             if(null != client){
                 if(null != client.getSendPeerConnection()) {
                     client.getSendPeerConnection().close();

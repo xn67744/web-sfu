@@ -1,0 +1,17 @@
+2022-11-23 11:22:12.111 [main] INFO  dev.onvoid.webrtc.sfu.WebrtcSfuApplication-Starting WebrtcSfuApplication on DESKTOP-S792019 with PID 18880 (D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-demo\webrtc-sfu\target\classes started by xn in D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java)
+2022-11-23 11:22:12.112 [main] INFO  dev.onvoid.webrtc.sfu.WebrtcSfuApplication-The following profiles are active: dev
+2022-11-23 11:22:13.645 [main] INFO  o.s.boot.web.embedded.tomcat.TomcatWebServer-Tomcat initialized with port(s): 8092 (http)
+2022-11-23 11:22:13.663 [main] INFO  org.apache.coyote.http11.Http11NioProtocol-Initializing ProtocolHandler ["http-nio-8092"]
+2022-11-23 11:22:13.673 [main] INFO  org.apache.catalina.core.StandardService-Starting service [Tomcat]
+2022-11-23 11:22:13.673 [main] INFO  org.apache.catalina.core.StandardEngine-Starting Servlet engine: [Apache Tomcat/9.0.19]
+2022-11-23 11:22:13.830 [main] INFO  o.a.c.core.ContainerBase.[Tomcat].[localhost].[/]-Initializing Spring embedded WebApplicationContext
+2022-11-23 11:22:13.831 [main] INFO  org.springframework.web.context.ContextLoader-Root WebApplicationContext: initialization completed in 1666 ms
+2022-11-23 11:22:14.131 [main] INFO  o.s.scheduling.concurrent.ThreadPoolTaskExecutor-Initializing ExecutorService 'applicationTaskExecutor'
+2022-11-23 11:22:14.475 [main] INFO  org.apache.coyote.http11.Http11NioProtocol-Starting ProtocolHandler ["http-nio-8092"]
+2022-11-23 11:22:14.508 [main] INFO  o.s.boot.web.embedded.tomcat.TomcatWebServer-Tomcat started on port(s): 8092 (http) with context path ''
+2022-11-23 11:22:14.513 [main] INFO  dev.onvoid.webrtc.sfu.WebrtcSfuApplication-Started WebrtcSfuApplication in 3.238 seconds (JVM running for 5.978)
+2022-11-23 11:39:09.694 [http-nio-8092-exec-2] INFO  o.a.c.core.ContainerBase.[Tomcat].[localhost].[/]-Initializing Spring DispatcherServlet 'dispatcherServlet'
+2022-11-23 11:39:09.695 [http-nio-8092-exec-2] INFO  org.springframework.web.servlet.DispatcherServlet-Initializing Servlet 'dispatcherServlet'
+2022-11-23 11:39:09.703 [http-nio-8092-exec-2] INFO  org.springframework.web.servlet.DispatcherServlet-Completed initialization in 8 ms
+2022-11-23 11:39:09.752 [http-nio-8092-exec-2] INFO  dev.onvoid.webrtc.sfu.websocket.WebSocket-【websocket消息】有新的连接，总数为:1
+2022-11-23 14:05:31.792 [http-nio-8092-exec-3] INFO  dev.onvoid.webrtc.sfu.websocket.WebSocket-【websocket消息】连接断开，总数为:0

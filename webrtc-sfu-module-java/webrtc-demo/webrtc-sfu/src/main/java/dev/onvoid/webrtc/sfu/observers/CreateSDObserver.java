@@ -1,8 +1,7 @@
-package dev.onvoid.webrtc.sfu.service;
+package dev.onvoid.webrtc.sfu.observers;
 
 import com.alibaba.fastjson.JSONObject;
 import dev.onvoid.webrtc.CreateSessionDescriptionObserver;
-import dev.onvoid.webrtc.RTCPeerConnection;
 import dev.onvoid.webrtc.RTCSessionDescription;
 import dev.onvoid.webrtc.SetSessionDescriptionObserver;
 import dev.onvoid.webrtc.sfu.enums.MsgType;
@@ -10,19 +9,15 @@ import dev.onvoid.webrtc.sfu.model.WSMessage;
 import dev.onvoid.webrtc.sfu.net.NewPeerConnectionClient;
 import lombok.extern.slf4j.Slf4j;
 
-import javax.websocket.Session;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 
 @Slf4j
-public class NewCreateSDObserver implements CreateSessionDescriptionObserver {
+public class CreateSDObserver implements CreateSessionDescriptionObserver {
 
-    private RTCPeerConnection peerConnection;
     private NewPeerConnectionClient client;
     private ExecutorService executor;
 
-    public NewCreateSDObserver(RTCPeerConnection peerConnection, NewPeerConnectionClient client, ExecutorService executor){
-        this.peerConnection = peerConnection;
+    public CreateSDObserver(NewPeerConnectionClient client, ExecutorService executor){
         this.client = client;
         this.executor = executor;
     }
@@ -31,7 +26,7 @@ public class NewCreateSDObserver implements CreateSessionDescriptionObserver {
     public void onSuccess(RTCSessionDescription description) {
         log.debug(description.sdp);
         executor.execute(() -> {
-            peerConnection.setLocalDescription(description, new SetSessionDescriptionObserver() {
+            client.getRTCPeerConnection().setLocalDescription(description, new SetSessionDescriptionObserver() {
 
                 @Override
                 public void onSuccess() {

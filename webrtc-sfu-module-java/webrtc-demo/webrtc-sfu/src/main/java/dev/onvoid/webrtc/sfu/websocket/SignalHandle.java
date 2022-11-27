@@ -7,13 +7,10 @@ import com.google.common.collect.Lists;
 import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.demo.config.Configuration;
 import dev.onvoid.webrtc.media.MediaDevices;
-import dev.onvoid.webrtc.media.MediaStream;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
 import dev.onvoid.webrtc.media.audio.AudioDevice;
 import dev.onvoid.webrtc.media.audio.AudioRecorder;
-import dev.onvoid.webrtc.media.video.VideoCaptureCapability;
 import dev.onvoid.webrtc.media.video.VideoDeviceSource;
-import dev.onvoid.webrtc.media.video.VideoFrame;
 import dev.onvoid.webrtc.media.video.VideoTrack;
 import dev.onvoid.webrtc.sfu.enums.MsgType;
 import dev.onvoid.webrtc.sfu.model.NewContact;
@@ -27,32 +24,40 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import javax.websocket.Session;
+import java.util.*;
 import java.util.concurrent.Executors;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 @Service
 @Slf4j
 public class SignalHandle {
 
-    public static Map<String, EndPointClient> clientMap = new HashMap<>();
+    /**
+     * key为信令服务器的唯一表示， value为websocket
+     */
+    public static Map<String, Session> sessionMap = new HashMap<>();
+
+    /**
+     * key为信令服务器的唯一表示， value是所有连接的客户端
+     */
+    public static Map<String, Set<EndPointClient>> endPointClients = new HashMap<>();
 
     private PeerConnectionFactory factory;
 
 
-    public void handleMsg(String message, String userId){
+    public void handleMsg(String message, String singleServerId){
         if(!StringUtils.isEmpty(message)){
             JSONObject json = JSONObject.parseObject(message);
             JSONArray j_userIds = json.getJSONArray("userIds");
-            String toUserId = json.getString("userId");
+            String userId = json.getString("srcuserId");
+            String toUserId = json.getString("toUserId");
             WSMessage wsMessage = JSONObject.parseObject(message, WSMessage.class);
             switch(wsMessage.getType()){
+                case create: createNewPeerConnectionClient(singleServerId, userId, toUserId, json.getIntValue("content")); break;
                 case sdp: parseSdp(wsMessage, userId); break;
                 case candidate: parseCandidate(wsMessage, userId); break;
-                case create: createNewPeerConnectionClient(userId,json.getIntValue("content")); break;
                 case close: closePeerConnection(userId, json.getIntValue("type")); break;
                 case pull:
                     if(null != j_userIds){
@@ -80,8 +85,47 @@ public class SignalHandle {
     }
 
 
+
+
+    public boolean sendWsMsgByEndPointId(String endPointId, List<String> messages){
+        if(StringUtils.isEmpty(endPointId) || CollectionUtils.isEmpty(messages)){
+            log.error("endPointId is empty or message is empty");
+            return false;
+        }
+        for(Map.Entry<String, List<EndPointClient>> point : SignalHandle.endPointClients.entrySet()){
+            for(EndPointClient endPointClient : point.getValue()){
+                if(endPointId.equals(endPointClient.getUserId())){
+                    Session session = sessionMap.get(point.getKey());
+                    if(null != session && session.isOpen()){
+                        for(String message : messages) {
+                            session.getAsyncRemote().sendText(JSONObject.toJSONString(message));
+                        }
+                        return true;
+                    }else{
+                        log.error("singleServerId:"+point.getKey()+" websocket is closed!");
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+
+    public NewPeerConnectionClient getSendPeerConnectionClient(String sClientId, String tClientId){
+        List<EndPointClient> clients = getClientByUserIds(Lists.newArrayList(sClientId));
+        if(!CollectionUtils.isEmpty(clients)){
+            return Optional.ofNullable(clients.get(0).getSendPeerConnection())
+                        .map(i -> i.stream().filter(j -> tClientId.equals(j.getNewContact().getToUserId())).findFirst()).get()
+                    .orElse(null);
+
+        }
+        return null;
+    }
+
+
+
     private void pullStream(String userId, List<String> srcUserIds) {
-        EndPointClient localClient =  getClientByUserId(userId);
+        EndPointClient localClient = getClientByUserId(userId);
         NewPeerConnectionClient localPeerConnectionClient = localClient.getSendPeerConnection();
         List<String> sendTrackIds = Lists.newArrayList();
         for(RTCRtpSender sender : localPeerConnectionClient.getRTCPeerConnection().getSenders()){
@@ -151,34 +195,37 @@ public class SignalHandle {
      *
      * @param userId 当前用户的id
      */
-    private void createNewPeerConnectionClient(String userId, int type) {
+    private void createNewPeerConnectionClient(String wsId, String userId, String toUserId, int type) {
         EndPointClient client = getClientByUserId(userId);
         if (null != client) {
             if (NewContact.recive == type && null == client.getRecivePeerConnection()) {
-                NewContact concat = new NewContact(userId);
-                concat.setType(NewContact.recive);
-                concat.setWebsockId(client.getWebSocketSession().getId());
-                NewPeerConnectionContext context = new NewPeerConnectionContext();
-                context.setOnRemoteVideoStream(this::onRemoteVideoStream);
-                context.setOnPeerConnectionState(this::onPeerConnectionState);
-                context.setOnRemoteFrame(this::onRemoteFrame);
-                NewPeerConnectionClient reciveClient = new NewPeerConnectionClient(new Configuration(), concat, context, Executors.newSingleThreadExecutor());
+//                NewPeerConnectionContext context = new NewPeerConnectionContext();
+                //NewPeerConnectionContextObServer peerConnectionContextObServer = new NewPeerConnectionContextObServer();
+//                context.setOnRemoteVideoStream(peerConnectionContextObServer::onRemoteVideoStream);
+//                context.setOnPeerConnectionState(peerConnectionContextObServer::onPeerConnectionState);
+//                context.setOnRemoteFrame(peerConnectionContextObServer::onRemoteFrame);
+                NewPeerConnectionClient reciveClient = new NewPeerConnectionClient(new Configuration(),  new NewContact().setSrcUserId(userId).setType(NewContact.recive), Executors.newSingleThreadExecutor());
                 client.setRecivePeerConnection(reciveClient);
             } else if (NewContact.send == type) {
-                NewPeerConnectionClient sendClient = client.getSendPeerConnection();
-                if(null == sendClient) {
-                    NewContact concat = new NewContact(userId);
-                    concat.setType(NewContact.send);
-                    concat.setWebsockId(client.getWebSocketSession().getId());
-                    NewPeerConnectionContext context = new NewPeerConnectionContext();
-                    context.setOnRemoteVideoStream(this::onRemoteVideoStream);
-                    context.setOnPeerConnectionState(this::onPeerConnectionState);
-                    context.setOnRemoteFrame(this::onRemoteFrame);
-                    sendClient = new NewPeerConnectionClient(new Configuration(), concat, context, Executors.newSingleThreadExecutor());
-                    client.setSendPeerConnection(sendClient);
+                List<NewPeerConnectionClient> sendClient = client.getSendPeerConnection();
+                NewPeerConnectionClient peerConnectionClient = null;
+                if(CollectionUtils.isEmpty(sendClient)) {
+                    for(NewPeerConnectionClient pcc : sendClient){
+                        if(userId.equals(pcc.getNewContact().getSrcUserId()) && toUserId.equals(pcc.getNewContact().getToUserId())){
+                            peerConnectionClient = pcc;
+                        }
+                    }
                 }
-                sendClient.createOffer();
+                if(null == peerConnectionClient){
+                    peerConnectionClient = new NewPeerConnectionClient(new Configuration(), new NewContact().setSrcUserId(userId).setToUserId(toUserId).setType(type), Executors.newSingleThreadExecutor());
+                    sendClient.add(peerConnectionClient);
+                }
+                peerConnectionClient.createOffer();
+                client.setSendPeerConnection(sendClient);
             }
+            //端放入到缓存
+            Set<EndPointClient> clients = Optional.ofNullable(endPointClients.get(wsId)).orElse(new HashSet<>());
+            clients.add(client);
         }
     }
 
@@ -257,7 +304,7 @@ public class SignalHandle {
             List<String> ids = clients.stream().filter(i -> !i.getUserId().equals(userId)).map(EndPointClient::getUserId).collect(Collectors.toList());
             EndPointClient client = getClientByUserId(userId);
             WSMessage wsMessage = new WSMessage(MsgType.getClients, JSONArray.toJSONString(ids), "");
-            client.getWebSocketSession().getAsyncRemote().sendText(JSONObject.toJSONString(wsMessage));
+            client.getWebSocketSession().getAsyncRemotJSONObject.parseObject(msg.getContent());e().sendText(JSONObject.toJSONString(wsMessage));
         }
     }
 
@@ -285,7 +332,7 @@ public class SignalHandle {
 
     private void parseCandidate(WSMessage msg, String userId){
         EndPointClient client = getClientByUserId(userId);
-        JSONObject jsonObject = JSONObject.parseObject(msg.getContent());
+        JSONObject jsonObject =
         int type = jsonObject.getIntValue("type");
         JSONObject iceCandidate = jsonObject.getJSONObject("iceContext");
         NewRTCIceCandidate candidate = new NewRTCIceCandidate(iceCandidate.getString("sdpMid"),iceCandidate.getInteger("sdpMLineIndex"),iceCandidate.getString("candidate"));
@@ -297,26 +344,41 @@ public class SignalHandle {
         }
     }
 
-    private EndPointClient getClientByUserId(String userId){
-        Collection<EndPointClient> clients = clientMap.values();
+    public EndPointClient getClientByUserId(String userId){
+        Collection<Set<EndPointClient>> clients = endPointClients.values();
         if(!CollectionUtils.isEmpty(clients)){
-            return clients.stream().filter(i -> i.getUserId().equals(userId)).findFirst().orElse(null);
+            for(Set<EndPointClient> groupClient : clients){
+                if(!CollectionUtils.isEmpty(groupClient)) {
+                    for (EndPointClient client : groupClient) {
+                        if(userId.equals(client.getUserId())){
+                            return client;
+                        }
+                    }
+                }
+            }
         }
-        return null;
+        EndPointClient endPointClient = new EndPointClient();
+        endPointClient.setUserId(userId);
+        return endPointClient;
     }
 
-
-    public void onRemoteVideoStream(NewContact contact, Boolean open) {
-        log.debug("stream from : " + contact.getUserId() + ", state : " + open);
+    public List<EndPointClient> getClientByUserIds(List<String> userIds) {
+        Collection<Set<EndPointClient>> clients = endPointClients.values();
+        List<EndPointClient> findClients = Lists.newArrayList();
+        if(!CollectionUtils.isEmpty(clients)){
+            for(Set<EndPointClient> groupClient : clients){
+                if(!CollectionUtils.isEmpty(groupClient)) {
+                    for (EndPointClient client : groupClient) {
+                        if(userIds.contains(client.getUserId())){
+                            findClients.add(client);
+                        }
+                    }
+                }
+            }
+        }
+        return findClients;
     }
 
-    public void onPeerConnectionState(NewContact contact, RTCPeerConnectionState state) {
-        log.debug("peerConnection : " + contact.getUserId() + ", type : " + contact.getType()+", state : " + state.name());
-    }
-
-    public void onRemoteFrame(NewContact contact, VideoFrame videoFrame) {
-        log.debug("videoFrame : " + contact.getUserId() + ", frame : " + videoFrame.buffer.toString());
-    }
 
     private void definition(String userId, String srcUserId, int type) {
         EndPointClient localClient = getClientByUserId(userId);
@@ -346,7 +408,6 @@ public class SignalHandle {
                 //encodingParameters.scaleResolutionDownBy = Integer.valueOf(type).doubleValue();
                 encodingParameters.maxBitrate =  Integer.valueOf(type);
                 rtcRtpTransceiver.sendEncodings = Lists.newArrayList(encodingParameters);
-
                 localPeerConnection.addTransceiver(source.getTrack(), rtcRtpTransceiver);
             }
 
