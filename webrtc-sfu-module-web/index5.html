@@ -28,16 +28,18 @@
   </br>
   </br>
   <div>
-	<input type="text" id="wsaddr" value="wss://10.168.7.87/websocket/1" style="width:250px;">
+	<input type="text" id="wsaddr" value="wss://10.168.7.159/websocket/1" style="width:250px;">
+  <input type="text" id="clientId" style="width:50px;" /> 客户端id
 	<button id="wsButton">建立WS连接</button></br></br>
 	<div id="getMembers"></div>
 	<button id="memberButton">获取在线所有成员</button></br></br>
     <button id="startButton">开启本地视频</button></br></br>
     <button id="sendButton">创建呼叫端</button></br></br>
-	<button id="reciveButton">创建接收端</button></br></br>
+    <input type="text" id="reciverId" style="width:50px;" /><button id="reciveButton">创建接收端</button></br></br>
     <input type="text" id="videoNO" style="width:50px;" />
 	<button id="pushButton">推流</button></br></br>
 	<button id="pullButton">拉流</button></br></br>
+  <button id="closeButton">关流</button></br></br>
     <button id="closeVideoButton">关闭视频</button></br></br>
     <button id="openVideoButton">开启视频</button></br></br>
 	<button id="closeAudioButton">关闭音频</button></br></br>

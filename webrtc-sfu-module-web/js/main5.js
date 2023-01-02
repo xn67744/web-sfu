@@ -25,10 +25,10 @@ const localVideo = document.getElementById('localVideo');
 let localStream;
 
 let localPeerConnection;
-let remotePeerConnection;
+let remotePeerConnectionMap = new Map();;
 
 //userId
-let userId = null;
+let clientId = null;
 
 let maxVideoId = 2;
 
@@ -55,6 +55,7 @@ const sendButton = document.getElementById('sendButton');
 const reciveButton = document.getElementById('reciveButton');
 const pushButton = document.getElementById('pushButton');
 const pullButton = document.getElementById('pullButton');
+const closeButton = document.getElementById('closeButton');
 const openVideoButton = document.getElementById('openVideoButton');
 const closeVideoButton = document.getElementById('closeVideoButton');
 const openAudioButton = document.getElementById('openAudioButton');
@@ -72,6 +73,7 @@ sendButton.addEventListener('click', callAction);
 reciveButton.addEventListener('click', createRecive);
 pushButton.addEventListener('click', pushStream);
 pullButton.addEventListener('click', pullStream);
+closeButton.addEventListener('click', closeStream);
 openVideoButton.addEventListener('click', openVideo);
 closeVideoButton.addEventListener('click', closeVideo);
 openAudioButton.addEventListener('click', openAudio);
@@ -83,7 +85,7 @@ shareVideoButton.addEventListener('click', shareVideo);
 
 function wsConnection(){
 	const addr = document.getElementById('wsaddr').value;
-	userId = addr.substr(-1);
+	clientId = document.getElementById('clientId').value;
 	ws = new WebSocket(addr);
 	ws.onopen = function(evt) {
 		console.log("Connection open ...");
@@ -95,9 +97,9 @@ function wsConnection(){
 		const msg = JSON.parse(evt.data)
 		if(msg.type == 'sdp'){
 			const sdpInfo = JSON.parse(msg.content);
-			setSdp2Remote(sdpInfo.sdpType, sdpInfo.sdp, msg.userId);
+			setSdp2Remote(sdpInfo.sdpType, sdpInfo.sdp, msg.sClientId);
 		}else if(msg.type == 'candidate'){
-			setIce2Remote(msg.content, msg.userId, msg.pctype);
+			setIce2Remote(msg.content, msg.sClientId, msg.pctype);
 		}else if(msg.type == 'getClients'){
 			const ids = JSON.parse(msg.content);
 			let idsText = '';
@@ -161,53 +163,73 @@ function callAction() {
   localPeerConnection.addEventListener('iceconnectionstatechange', handleConnectionChange);
   localPeerConnection.addEventListener('negotiationneeded', (e) => { console.log("negotiationneeded!");});
   trace('localPeerConnection createOffer start.');
-  localPeerConnection.createOffer(offerOptions)
-    .then(createdOffer).catch(setSessionDescriptionError);
+  localPeerConnection.createOffer(offerOptions).then(createdOffer).catch(setSessionDescriptionError);
 }
 
 function createRecive(){
-	ws.send(JSON.stringify(new msg(1, 'create', '')));
+  let reciverId = document.getElementById("reciverId").value;
+	ws.send(JSON.stringify(new msg(1, 'create', reciverId, clientId)));
 }
 
 function pushStream(){
 	let ids = document.getElementById("videoNO").value;
-	ws.send(JSON.stringify(new msg(2, 'push', '', ids.split(";"))));
+  let content = {to: ids.split(";")};
+	ws.send(JSON.stringify(new msg(content, 'push', clientId)));
 }
 
 function pullStream(){
-    let ids = document.getElementById("videoNO").value;
-	ws.send(JSON.stringify(new msg(2,'pull', '', ids.split(";"))));
+  let ids = document.getElementById("videoNO").value;
+  let content = {src: ids.split(";")};
+  ws.send(JSON.stringify(new msg(content,'pull', '', clientId)));
+}
+
+function closeStream(){
+  let ids = document.getElementById("videoNO").value;
+  let content = {type: 1};
+  ws.send(JSON.stringify(new msg(content,'close', ids, clientId)));
+  remotePeerConnectionMap.delete(ids);
+  let videos = document.getElementsByTagName("video");
+  for(let i=0; i<videos.length; i++){
+    let vpcid = videos[i].id.split("@")[0];
+    if(ids == vpcid){//当前PC
+      document.getElementById("videos").removeChild(videos[i]);
+    }
+  }
 }
 
 function openVideo(){
 	let ids = document.getElementById("videoNO").value;
-	ws.send(JSON.stringify(new msg('','openVideo', ids, ids.split(";"))));
+  let clientId = document.getElementById("clientId").value;
+	ws.send(JSON.stringify(new msg('','openVideo', ids, clientId)));
 }
 
 function closeVideo(){
 	let ids = document.getElementById("videoNO").value;
-	ws.send(JSON.stringify(new msg('','closeVideo', ids, ids.split(";"))));
+  let clientId = document.getElementById("clientId").value;
+	ws.send(JSON.stringify(new msg('','closeVideo', ids, clientId)));
 }
 
 function openAudio(){
 	let ids = document.getElementById("videoNO").value;
-	ws.send(JSON.stringify(new msg('','openAudio', ids, ids.split(";"))));
+  let clientId = document.getElementById("clientId").value;
+	ws.send(JSON.stringify(new msg('','openAudio', ids, clientId)));
 }
 
 function closeAudio(){
 	let ids = document.getElementById("videoNO").value;
-	ws.send(JSON.stringify(new msg('','closeAudio', ids, ids.split(";"))));
+  let clientId = document.getElementById("clientId").value;
+	ws.send(JSON.stringify(new msg('','closeAudio', ids, clientId)));
 }
 
 function adjustDefinition(){
   let ids = document.getElementById("videoNO").value;
   let definitionValue = document.getElementById("definitionValue").value;
-	ws.send(JSON.stringify(new msg(definitionValue,'definition', ids, ids.split(";"))));
+	ws.send(JSON.stringify(new msg(definitionValue,'definition', ids, ids)));
 }
 
 function recordstream(){
 	let ids = document.getElementById("videoNO").value;
-	ws.send(JSON.stringify(new msg('','recordStream', ids, ids.split(";"))));
+	ws.send(JSON.stringify(new msg('','recordStream', ids, ids)));
 }
 
 function shareVideo(){
@@ -215,11 +237,11 @@ function shareVideo(){
   localStream = filevideo.captureStream(0);
 }
 
-function msg(content, type, userId, userIds){
+function msg(content, type, sClientId, tClientId){
 	  this.content = content ;
 	  this.type = type;
-	  this.userId = userId;
-	  this.userIds = userIds;
+	  this.sClientId = sClientId;
+	  this.tClientId = tClientId;
 } 
 // Define MediaStreams callbacks.
 
@@ -271,7 +293,7 @@ function gotRemoteMediaStream(event,videoId) {
       //  remoteVideo.captureStream().addTrack(mediaStream.getTracks()[index]);
       // }
       //remoteVideo.play();
-      let newMediaStream =  new MediaStream(mediaStream.getTracks());
+      let newMediaStream = new MediaStream(mediaStream.getTracks());
       remoteVideo.srcObject = mediaStream;
       trace(`Remote peer connection create new ${mediaStream.id}.`);
   }
@@ -321,7 +343,7 @@ function handleConnection(event, type) {
     "iceContext":iceCandidate,
     "type":type
   }
-	ws.send(JSON.stringify(new msg(ice, 'candidate', '')));
+	ws.send(JSON.stringify(new msg(ice, 'candidate', clientId, '')));
   }
 }
 
@@ -358,7 +380,6 @@ function setDescriptionSuccess(peerConnection, functionName) {
 
 // Logs success when localDescription is set.
 function setLocalDescriptionSuccess(peerConnection) {
-
   setDescriptionSuccess(peerConnection, 'setLocalDescription');
 }
 
@@ -371,11 +392,11 @@ function setRemoteDescriptionSuccess(peerConnection) {
 function createdOffer(description) {
   trace(`Offer from localPeerConnection===>\n${description.sdp}`);
   trace('localPeerConnection setLocalDescription start.');
-  ws.send(JSON.stringify(new msg(2, 'create', '')));
+  ws.send(JSON.stringify(new msg(2, 'create', clientId, '')));
   localPeerConnection.setLocalDescription(description)
     .then(() => {
       setLocalDescriptionSuccess(localPeerConnection);
-	    ws.send(JSON.stringify(new msg(description, 'sdp', userId)));
+	    ws.send(JSON.stringify(new msg(description, 'sdp', clientId, '')));
     }).catch(setSessionDescriptionError);
 
 }
@@ -395,16 +416,18 @@ function getVideo(){
 
 // Logs answer to offer creation and sets peer connection session descriptions.
 function createdAnswer(description, videoId) {
+  let sClientId = document.getElementById("videoNO").value;
   //trace(`Answer from remotePeerConnection===>\n${description.sdp}`);
   trace(`createdAnswer ===> remotePeerConnection setLocalDescription start.`);
+  let remotePeerConnection = remotePeerConnectionMap.get(videoId);
   remotePeerConnection.addEventListener('iceconnectionstatechange', handleConnectionChange);
   remotePeerConnection.setLocalDescription(description)
     .then(() => {
-	  trace(`remotePeerConnection localDescription ===> ${remotePeerConnection.localDescription.sdp}` );
+	    trace(`remotePeerConnection localDescription ===> ${remotePeerConnection.localDescription.sdp}` );
       trace(`remotePeerConnection remoteDescription ===> ${remotePeerConnection.remoteDescription.sdp}` );
-	  setLocalDescriptionSuccess(remotePeerConnection);
+	    setLocalDescriptionSuccess(remotePeerConnection);
 	}).catch(setSessionDescriptionError);
-  ws.send(JSON.stringify(new msg(description, 'sdp')));
+  ws.send(JSON.stringify(new msg(description, 'sdp', sClientId, clientId)));
 }
 
 
@@ -430,10 +453,6 @@ function hangupAction() {
 }
 
 
-function closeStream(){
-	ws.send(JSON.stringify(new msg('close', 'control', userId)));
-}
-
 function openStream(){
 	ws.send(JSON.stringify(new msg('open', 'control', userId)));
 }
@@ -450,22 +469,24 @@ function setSdp2Remote(type, remoteSdpText, videoId){
   }
   const remoteSessionDescription = new RTCSessionDescription();
   if(type.toLowerCase() === 'offer'){
+    let remotePeerConnection = remotePeerConnectionMap.get(videoId);
     if(null == remotePeerConnection){
       remotePeerConnection = new RTCPeerConnection(servers); 
       remotePeerConnection.addEventListener('icecandidate',  (e) => {handleConnection(e, 1)});
       remotePeerConnection.addEventListener('iceconnectionstatechange', handleConnectionChange);
       remotePeerConnection.addEventListener('addstream', (e) => {
         console.log("remotePeerConnection! 来流了");
-        gotRemoteMediaStream(e,maxVideoId);
+        gotRemoteMediaStream(e,videoId);
       });
+      remotePeerConnectionMap.set(videoId, remotePeerConnection);
     }
-      remoteSessionDescription.type = 'offer';
+    remoteSessionDescription.type = 'offer';
 	  remoteSessionDescription.sdp = remoteSdpText;
 	  remotePeerConnection.setRemoteDescription(remoteSessionDescription).then(() => {
       setRemoteDescriptionSuccess(remotePeerConnection);
     }).catch(setSessionDescriptionError);
-    remotePeerConnection.createAnswer().then((e) => {createdAnswer(e)}).catch(setSessionDescriptionError);
-  }else if(type.toLowerCase() === 'answer'){
+    remotePeerConnection.createAnswer().then((e) => {createdAnswer(e, videoId)}).catch(setSessionDescriptionError);
+  } else if(type.toLowerCase() === 'answer'){
 	 remoteSessionDescription.type = 'answer'
 	 remoteSessionDescription.sdp = remoteSdpText;
 	 localPeerConnection.setRemoteDescription(remoteSessionDescription)
@@ -488,27 +509,28 @@ function createVideo(videoId){
 }
 
 function setIce2Remote(iceText, videoId, pctype){
-  if(iceText.length == 0){
-	 iceText = document.getElementById("iceText").value;
+    if(iceText.length == 0){
+    iceText = document.getElementById("iceText").value;
+    }
+    if (iceText) {
+      const newIceCandidate = new RTCIceCandidate(JSON.parse(iceText));
+    if(2 != pctype){
+      let remotePeerConnection = remotePeerConnectionMap.get(videoId);
+      remotePeerConnection.addIceCandidate(newIceCandidate)
+        .then(() => {
+          trace('setRemotelRTPPeerConnectionIceCandition start.');
+        }).catch((error) => {
+          trace('setRemotelRTPPeerConnectionIceCandition error.');
+        });
+    }else{
+        localPeerConnection.addIceCandidate(newIceCandidate)
+          .then(() => {
+            trace('setLocalRTPPeerConnectionIceCandition start.');
+          }).catch((error) => {
+            trace('setLocalRTPPeerConnectionIceCandition error.');
+          });
+    }
   }
-  if (iceText) {
-    const newIceCandidate = new RTCIceCandidate(JSON.parse(iceText));
-	if(2 != pctype){
-		remotePeerConnection.addIceCandidate(newIceCandidate)
-		  .then(() => {
-			trace('setRemotelRTPPeerConnectionIceCandition start.');
-		  }).catch((error) => {
-			trace('setRemotelRTPPeerConnectionIceCandition error.');
-		  });
-	}else{
-			localPeerConnection.addIceCandidate(newIceCandidate)
-			  .then(() => {
-				  trace('setLocalRTPPeerConnectionIceCandition start.');
-			  }).catch((error) => {
-				  trace('setLocalRTPPeerConnectionIceCandition error.');
-			  });
-	}
-}
 }
 
 

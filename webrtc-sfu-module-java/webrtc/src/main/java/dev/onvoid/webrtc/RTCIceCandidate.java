@@ -45,6 +45,13 @@ public class RTCIceCandidate {
 	 */
 	public final String serverUrl;
 
+	public RTCIceCandidate() {
+		this.sdpMid = "";
+		this.sdpMLineIndex = 0;
+		this.sdp = "";
+		this.serverUrl = "";
+	}
+
 
 	/**
 	 * Creates an instance of RTCIceCandidate with the specified parameters.
