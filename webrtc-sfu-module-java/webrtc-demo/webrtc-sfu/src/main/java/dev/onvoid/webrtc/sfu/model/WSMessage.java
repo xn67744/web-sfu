@@ -12,7 +12,9 @@ public class WSMessage implements Serializable {
 
     private String content;
 
-    private String userId;
+    private String sClientId;
+
+    private String tClientId;
 
     private int pctype;
 
@@ -20,10 +22,11 @@ public class WSMessage implements Serializable {
 
     }
 
-    public WSMessage(MsgType type, String content, String userId){
+    public WSMessage(MsgType type, String content, String sClientId, String tClientId){
         this.type = type;
         this.content = content;
-        this.userId = userId;
+        this.sClientId = sClientId;
+        this.tClientId = tClientId;
     }
 }
 

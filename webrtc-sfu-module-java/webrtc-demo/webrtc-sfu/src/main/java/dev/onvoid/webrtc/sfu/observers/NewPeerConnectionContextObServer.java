@@ -11,15 +11,15 @@ import org.springframework.stereotype.Service;
 public class NewPeerConnectionContextObServer {
 
     public void onRemoteVideoStream(NewContact contact, Boolean open) {
-        log.debug("stream from : " + contact.getSrcUserId() + ", state : " + open);
+        log.debug("stream from : " + contact.getSrcClientId() + ", state : " + open);
     }
 
     public void onPeerConnectionState(NewContact contact, RTCPeerConnectionState state) {
-        log.debug("peerConnection : " + contact.getSrcUserId() + ", type : " + contact.getType()+", state : " + state.name());
+        log.debug("peerConnection : " + contact.getSrcClientId() + ", type : " + contact.getType()+", state : " + state.name());
     }
 
     public void onRemoteFrame(NewContact contact, VideoFrame videoFrame) {
-        log.debug("videoFrame : " + contact.getSrcUserId() + ", frame : " + videoFrame.buffer.toString());
+        log.debug("videoFrame : " + contact.getSrcClientId() + ", frame : " + videoFrame.buffer.toString());
     }
 
 }

@@ -18,10 +18,9 @@ import dev.onvoid.webrtc.sfu.model.NewRTCIceCandidate;
 import dev.onvoid.webrtc.sfu.model.WSMessage;
 import dev.onvoid.webrtc.sfu.observers.CreateSDObserver;
 import dev.onvoid.webrtc.sfu.observers.SetSDObserver;
-import dev.onvoid.webrtc.sfu.websocket.SignalHandle;
+import dev.onvoid.webrtc.sfu.service.SignalHandle;
 import lombok.extern.slf4j.Slf4j;
 
-import javax.websocket.Session;
 import java.lang.System.Logger.Level;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -62,17 +61,22 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
 
     private VideoDeviceSource videoSource;
 
-    private String socketId;
+    private SignalHandle signalHandle;
 
-    public NewPeerConnectionClient(Configuration config, NewContact contact,
-                                ExecutorService executor) {
+    public NewPeerConnectionClient(Configuration config,
+                                   NewContact contact,
+                                   SignalHandle signalHandle,
+                                   ExecutorService executor
+    ) {
         this.config = config;
         this.contact = contact;
         this.executor = executor;
         this.queuedRemoteCandidates = new ArrayList<>();
+        this.signalHandle = signalHandle;
         executeAndWait(() -> {
             factory = new PeerConnectionFactory();
             peerConnection = factory.createPeerConnection(config.getRTCConfig(), this);
+            //factory.createPeerConnection()
         });
     }
 
@@ -214,12 +218,13 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         execute(() -> {
             boolean receivingCall = description.sdpType == RTCSdpType.OFFER;
 
-            peerConnection.setRemoteDescription(description, new SetSDObserver() {
+            peerConnection.setRemoteDescription(description, new SetSDObserver(this, executor) {
                 @Override
                 public void onSuccess() {
                     super.onSuccess();
                     log.debug("peerConnection "+contact.getType()+" local:" + peerConnection.getLocalDescription() + ", remote:" + peerConnection.getRemoteDescription());
                     if (receivingCall) {
+                        //创建数据通道
                         addDataChannel();
                         //应答
                         createAnswer();
@@ -395,9 +400,15 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
     private void getStats() {
         execute(() -> {
             peerConnection.getStats(report -> {
-                if (nonNull(peerConnectionContext.onStatsReport)) {
-                    peerConnectionContext.onStatsReport.accept(report);
-                }
+//                if (nonNull(peerConnectionContext.onStatsReport)) {
+//                    peerConnectionContext.onStatsReport.accept(report);
+//                }
+                System.out.println(report);
+            });
+        });
+        execute(() -> {
+            peerConnection.getStats(report -> {
+
             });
         });
     }
@@ -414,7 +425,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
     }
 
     /**
-     * 创建offer
+     * 创建answer
      */
     private void createAnswer() {
         peerConnection.createAnswer(new RTCAnswerOptions(), new CreateSDObserver(this, executor));
@@ -429,19 +440,19 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         peerConnection.setLocalDescription(description, new SetSDObserver(this, executor));
     }
 
-    public void sendWSMsgById(WSMessage wsMsg){
-        EndPointClient client = SignalHandle.clientMap.get(contact.getWebsockId());
-        if(null == client){
-            log.error("wsId:"+contact.getWebsockId()+" no client!");
-            return;
-        }
-        Session session = client.getWebSocketSession();
-        if(null == session || !session.isOpen()){
-            log.error("wsId:"+contact.getWebsockId()+" websocket is closed!");
-            return;
-        }
-        session.getAsyncRemote().sendText(JSONObject.toJSONString(wsMsg));
-    }
+//    public void sendWSMsgById(WSMessage wsMsg){
+//        EndPointClient client = SignalHandle.clientMap.get(contact.getWebsockId());
+//        if(null == client){
+//            log.error("wsId:"+contact.getWebsockId()+" no client!");
+//            return;
+//        }
+//        Session session = client.getWebSocketSession();
+//        if(null == session || !session.isOpen()){
+//            log.error("wsId:"+contact.getWebsockId()+" websocket is closed!");
+//            return;
+//        }
+//        session.getAsyncRemote().sendText(JSONObject.toJSONString(wsMsg));
+//    }
 
 //    /**
 //     * 通知其他的
@@ -483,6 +494,10 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         }
     }
 
+    public SignalHandle getSignalHandle() {
+        return signalHandle;
+    }
+
 
 
     /******************************************************************监听*****************************************************/
@@ -503,8 +518,9 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      */
     @Override
     public void onConnectionChange(RTCPeerConnectionState state) {
-        LOGGER.log(Level.DEBUG, " ===>onConnectionChange");
-        notify(onPeerConnectionState, state);
+        //LOGGER.log(Level.DEBUG, " ===>onConnectionChange");
+        log.debug("peerConnection : " + contact.getSrcClientId() + ", type : " + contact.getType()+", state : " + state.name());
+        //notify(onPeerConnectionState, state);
     }
 
     /**
@@ -530,10 +546,17 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             return;
         }
         try {
-            NewRTCIceCandidate newCandidate = new NewRTCIceCandidate(candidate);
-            WSMessage wsMsg = new WSMessage(MsgType.candidate, JSONObject.toJSONString(newCandidate), "");
-            wsMsg.setPctype(contact.getType());
-            sendWSMsgById(wsMsg);
+            if(contact.getType() == NewContact.PeerConnectionDirect.RECIVE.getType()){
+                NewRTCIceCandidate newCandidate = new NewRTCIceCandidate(candidate);
+                WSMessage wsMsg = new WSMessage(MsgType.candidate, JSONObject.toJSONString(newCandidate), "", contact.getSrcClientId());
+                wsMsg.setPctype(contact.getType());
+                signalHandle.sendOneMessage(contact.getSrcClientId(), JSONObject.toJSONString(wsMsg));
+            }else{
+                NewRTCIceCandidate newCandidate = new NewRTCIceCandidate(candidate);
+                WSMessage wsMsg = new WSMessage(MsgType.candidate, JSONObject.toJSONString(newCandidate), contact.getSrcClientId(), contact.getToClientId());
+                wsMsg.setPctype(contact.getType());
+                signalHandle.sendOneMessage(contact.getToClientId(), JSONObject.toJSONString(wsMsg));
+            }
         }
         catch (Exception e) {
             LOGGER.log(Level.ERROR, "Send RTCIceCandidate failed", e);
@@ -557,11 +580,15 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             for(RTCIceCandidate candidate : candidates){
                 newCandidates.add(new NewRTCIceCandidate(candidate));
             }
-
-            WSMessage wsMsg = new WSMessage(MsgType.candidates, JSONArray.toJSONString(newCandidates), "");
-            wsMsg.setPctype(contact.getType());
-            EndPointClient clientEndpoint = SignalHandle.clientMap.get(contact.getWebsockId());
-            clientEndpoint.getWebSocketSession().getAsyncRemote().sendText(JSONObject.toJSONString(wsMsg));
+            if(contact.getType() == NewContact.PeerConnectionDirect.RECIVE.getType()){
+                WSMessage wsMsg = new WSMessage(MsgType.candidates, JSONArray.toJSONString(newCandidates), contact.getToClientId(), contact.getSrcClientId());
+                wsMsg.setPctype(contact.getType());
+                signalHandle.sendOneMessage(contact.getSrcClientId(), JSONObject.toJSONString(wsMsg));
+            }else{
+                WSMessage wsMsg = new WSMessage(MsgType.candidates, JSONArray.toJSONString(newCandidates), contact.getToClientId(), contact.getToClientId());
+                wsMsg.setPctype(contact.getType());
+                signalHandle.sendOneMessage(contact.getToClientId(), JSONObject.toJSONString(wsMsg));
+            }
         }
         catch (Exception e) {
             LOGGER.log(Level.ERROR, "Send removed RTCIceCandidates failed", e);
@@ -621,10 +648,10 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
     public void onTrack(RTCRtpTransceiver transceiver) {
         MediaStreamTrack track = transceiver.getReceiver().getTrack();
         log.info("add new track ===> " + track.getId());
-        if (track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
-            VideoTrack videoTrack = (VideoTrack) track;
-            notify(peerConnectionContext.onRemoteVideoStream, true);
-        }
+        //if (track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
+            //VideoTrack videoTrack = (VideoTrack) track;
+            //notify(peerConnectionContext.onRemoteVideoStream, true);
+        //}
     }
 
     /**
@@ -635,9 +662,9 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
     public void onRemoveTrack(RTCRtpReceiver receiver) {
         MediaStreamTrack track = receiver.getTrack();
         log.info("remove track  ===> " + track.getId());
-        if (track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
-            notify(peerConnectionContext.onRemoteVideoStream, false);
-        }
+        //if (track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
+            //notify(peerConnectionContext.onRemoteVideoStream, false);
+        //}
     }
 
 }

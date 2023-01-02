@@ -28,14 +28,17 @@ public enum MsgType {
     /** 关闭音频 */
     closeAudio,
 
-    /** 获取其他登录者Id */
-    getClients,
+    /** 获取所有的连接端Id */
+    getClientIds,
+
+    /** 获取所有流推送的端 */
+    getPushRemoteClientIds,
+
+    /** 获取当前端在本服务上面所收到的其他端的流 */
+    getReciveLocalClientIds,
 
     /** 创建PC */
     create,
-
-    /** 让sfu创建offer */
-    createOffer,
 
     /** 关闭PC */
     close,
@@ -45,4 +48,5 @@ public enum MsgType {
 
     /** 保存 */
     recordStream;
+
 }

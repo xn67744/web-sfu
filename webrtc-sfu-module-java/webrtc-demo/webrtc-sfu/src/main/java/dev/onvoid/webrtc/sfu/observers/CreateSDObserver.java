@@ -5,8 +5,10 @@ import dev.onvoid.webrtc.CreateSessionDescriptionObserver;
 import dev.onvoid.webrtc.RTCSessionDescription;
 import dev.onvoid.webrtc.SetSessionDescriptionObserver;
 import dev.onvoid.webrtc.sfu.enums.MsgType;
+import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.model.WSMessage;
 import dev.onvoid.webrtc.sfu.net.NewPeerConnectionClient;
+import dev.onvoid.webrtc.sfu.service.SignalHandle;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.ExecutorService;
@@ -27,12 +29,19 @@ public class CreateSDObserver implements CreateSessionDescriptionObserver {
         log.debug(description.sdp);
         executor.execute(() -> {
             client.getRTCPeerConnection().setLocalDescription(description, new SetSessionDescriptionObserver() {
-
                 @Override
                 public void onSuccess() {
                     try {
-                        WSMessage wsMsg = new WSMessage(MsgType.sdp, JSONObject.toJSONString(description), "");
-                        client.sendWSMsgById(wsMsg);
+                        SignalHandle signalHandle = client.getSignalHandle();
+                        if(null != signalHandle){
+                            if(client.getNewContact().getType() == NewContact.PeerConnectionDirect.RECIVE.getType()){
+                                WSMessage wsMsg = new WSMessage(MsgType.sdp, JSONObject.toJSONString(description), "", client.getNewContact().getSrcClientId());
+                                signalHandle.sendOneMessage(client.getNewContact().getSrcClientId(), JSONObject.toJSONString(wsMsg));
+                            }else{
+                                WSMessage wsMsg = new WSMessage(MsgType.sdp, JSONObject.toJSONString(description), client.getNewContact().getSrcClientId(), client.getNewContact().getToClientId());
+                                signalHandle.sendOneMessage(client.getNewContact().getToClientId(), JSONObject.toJSONString(wsMsg));
+                            }
+                        }
                     }
                     catch (Exception e) {
                         log.error("Send RTCSessionDescription failed");

@@ -12,28 +12,50 @@ public class NewContact {
     /**
      * 推流的视频来源;
      */
-    private String srcUserId;
+    private String srcClientId;
 
     /**
      * 当前EndPoint的userId
      */
-    private String toUserId;
+    private String toClientId;
 
     /**
      * 通道类型 1:发送，2：接收
      */
     private int type;
 
-    public static final int send = 1;
 
-    public static final int recive = 2;
+    public enum PeerConnectionDirect {
+        SEND(1, "发送流"),
 
-//
-//    public NewContact(){
-//
-//    }
-//
-//    public NewContact(String userId){
-//        this.userId = userId;
-//    }
+        RECIVE(2, "接收流");
+
+        private int type;
+
+        private String name;
+
+
+        PeerConnectionDirect(int type, String name) {
+            this.type = type;
+            this.name = name;
+        }
+
+        public int getType() {
+            return this.type;
+        }
+
+        public String getName() {
+            return this.name;
+        }
+
+        public static PeerConnectionDirect get(int type) {
+            for(PeerConnectionDirect direct : values()) {
+                if (direct.type == type) {
+                    return direct;
+                }
+            }
+            return null;
+        }
+    }
+
 }

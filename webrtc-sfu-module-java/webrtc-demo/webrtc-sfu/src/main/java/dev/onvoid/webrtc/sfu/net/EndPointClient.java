@@ -22,18 +22,18 @@ public class EndPointClient {
      */
     private NewPeerConnectionClient recivePeerConnection;
 
-    private String userId;
+    private String clientId;
 
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         EndPointClient client = (EndPointClient) o;
-        return Objects.equals(userId, client.userId);
+        return Objects.equals(clientId, client.clientId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(userId);
+        return Objects.hash(clientId);
     }
 }

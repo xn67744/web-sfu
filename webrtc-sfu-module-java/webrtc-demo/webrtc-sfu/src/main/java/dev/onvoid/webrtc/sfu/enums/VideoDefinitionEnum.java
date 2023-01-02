@@ -36,5 +36,4 @@ public enum VideoDefinitionEnum {
         return null;
     }
 
-
 }

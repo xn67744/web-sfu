@@ -1,21 +1,31 @@
 package dev.onvoid.webrtc.sfu.websocket;
 
+import dev.onvoid.webrtc.sfu.service.DemoParseContextImpl;
+import dev.onvoid.webrtc.sfu.service.ParseContextService;
+import dev.onvoid.webrtc.sfu.service.SignalHandle;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.Resource;
 import javax.websocket.*;
 import javax.websocket.server.PathParam;
 import javax.websocket.server.ServerEndpoint;
+import java.util.Map;
 
-@Component
+
 @Slf4j
 @ServerEndpoint("/websocket/{singleServerId}")  // 接口路径 ws://localhost:8087/webSocket/userId;
+@Component
 public class WebSocket {
 
 
-    @Autowired
-    private SignalHandle signalHandle = new SignalHandle();
+    private static SignalHandle signalHandle;
+
+
     //与某个客户端的连接会话，需要通过它来给客户端发送数据
     //private Session session;
 
@@ -32,6 +42,7 @@ public class WebSocket {
     @OnOpen
     public void onOpen(Session session, @PathParam(value="singleServerId")String singleServerId) {
         try {
+
             SignalHandle.sessionMap.put(singleServerId, session);
             log.info("【websocket消息】有新的连接，总数为:"+SignalHandle.sessionMap.size());
         } catch (Exception e) {
@@ -45,17 +56,18 @@ public class WebSocket {
     @OnClose
     public void onClose(Session session, CloseReason closeReason) {
         try {
-            SignalHandle.clientMap.get(session.getId());
-            if(null != client){
-                if(null != client.getSendPeerConnection()) {
-                    client.getSendPeerConnection().close();
-                }
-                if(null != client.getRecivePeerConnection()) {
-                    client.getRecivePeerConnection().close();
-                }
-                SignalHandle.clientMap.remove(session.getId());
-            }
-            log.info("【websocket消息】连接断开，总数为:"+SignalHandle.clientMap.size());
+//            SignalHandle.endPointClients.get(session.getId());
+//            if(null != client){
+//                if(null != client.getSendPeerConnection()) {
+//                    client.getSendPeerConnection().close();
+//                }
+//                if(null != client.getRecivePeerConnection()) {
+//                    client.getRecivePeerConnection().close();
+//                }
+//                SignalHandle.clientMap.remove(session.getId());
+//            }
+            log.info("【websocket消息】连接断开"
+            );
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -69,7 +81,12 @@ public class WebSocket {
     public void onMessage(String message, Session session) {
         if(!"ping".equals(message)) {
             try {
-                signalHandle.handleMsg(message, SignalHandle.clientMap.get(session.getId()).getUserId());
+                for (Map.Entry<String, Session> entry : SignalHandle.sessionMap.entrySet()) {
+                    if(session.getId().equals(entry.getValue().getId())){
+                        signalHandle.handleMsg(message,entry.getKey());
+                        break;
+                    }
+                }
             }catch(Exception e){
                 e.printStackTrace();
             }
@@ -89,40 +106,6 @@ public class WebSocket {
     }
 
 
-    // 此为广播消息
-    public void sendAllMessage(String message) {
-        log.debug("【websocket消息】广播消息:"+message);
-        for(EndPointClient client : SignalHandle.clientMap.values()) {
-            try {
-                Session wssession = client.getWebSocketSession();
-                if(wssession.isOpen()) {
-                    wssession.getAsyncRemote().sendText(message);
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        }
-    }
-
-    // 此为单点消息
-    public void sendOneMessage(String userId, String message) {
-        Session session = null;
-        for(EndPointClient endPointClient : SignalHandle.clientMap.values()) {
-            if(userId.equals(endPointClient.getUserId())){
-                session = endPointClient.getWebSocketSession();
-            }
-        }
-
-        if (session != null&&session.isOpen()) {
-            try {
-                log.info("【websocket消息】 单点消息:"+message);
-                session.getAsyncRemote().sendText(message);
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        }
-    }
-
     // 此为单点消息(多人)
 //    public void sendMoreMessage(String[] userIds, String message) {
 //        for(String userId:userIds) {
@@ -137,5 +120,9 @@ public class WebSocket {
 //            }
 //        }
 //    }
+
+    public static void setSignalHandle(ApplicationContext applicationContext){
+        WebSocket.signalHandle = applicationContext.getBean(SignalHandle.class);
+    }
 
 }

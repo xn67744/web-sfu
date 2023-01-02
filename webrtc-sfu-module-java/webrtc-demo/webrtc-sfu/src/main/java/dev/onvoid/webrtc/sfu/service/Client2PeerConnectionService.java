@@ -1,24 +1,29 @@
 package dev.onvoid.webrtc.sfu.service;
 
+import dev.onvoid.webrtc.RTCIceCandidate;
+import dev.onvoid.webrtc.sfu.model.NewContact;
+
 import java.util.List;
 
 public interface Client2PeerConnectionService {
 
-    void setSdpOffer(String sclientId, String content);
+    void setSdpOffer(String sClientId, String content);
 
-    void setSdpAnswer(String sClientId, String tclientId, String content);
+    void setSdpAnswer(String sClientId, String tClientId, String content);
 
-    void parseCandidate(String sClientId, String tClientId, String content, int type);
+    void parseCandidate(String sClientId, String tClientId, RTCIceCandidate candidate, int type);
 
-    void closePeerConnection(String userId, int type);
+    void pushStream(String sClientId, List<String> tClientIds);
 
-    void pushStream(String sUserId, List<String> tUserIds);
+    void openTrack(String sClientId, String tClientId, String type);
 
-    void openTrack(String tUserId, String srcUserId, int type);
+    void closeTrack(String sClientId, String tClientId, String type);
 
-    void closeTrack(String tUserId, String srcUserId, int type);
+    void closePeerConnection(String sClientId, String tClientId, int type);
 
-    void closePeerConnection(String srcUserId, String tUserId, int type);
+    void pullStream(String tClientId, List<String> sClientIds);
 
-    void pullStream(String tUserId, List<String> srcUserIds);
+    void definition(String sClientId, String tClientId, int maxBitrate);
+
+    void createNewPeerConnectionClient(String sClientId, String tClientId, NewContact.PeerConnectionDirect type, String singleServerId);
 }

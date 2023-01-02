@@ -2,11 +2,15 @@ package dev.onvoid.webrtc.sfu.model;
 
 import dev.onvoid.webrtc.RTCIceCandidate;
 import lombok.Data;
+import lombok.experimental.Accessors;
 
 
+@Data
+@Accessors
 public class NewRTCIceCandidate extends RTCIceCandidate {
 
     public final String candidate;
+
 
     public NewRTCIceCandidate() {
         super("",0,"");
@@ -24,7 +28,7 @@ public class NewRTCIceCandidate extends RTCIceCandidate {
     }
 
     public NewRTCIceCandidate(String sdpMid, int sdpMLineIndex, String sdp,
-                           String serverUrl) {
+                              String serverUrl) {
         super(sdpMid, sdpMLineIndex, sdp, serverUrl);
         candidate = sdp;
     }
