@@ -4,6 +4,8 @@ import com.alibaba.fastjson.JSONObject;
 import dev.onvoid.webrtc.CreateSessionDescriptionObserver;
 import dev.onvoid.webrtc.RTCSessionDescription;
 import dev.onvoid.webrtc.SetSessionDescriptionObserver;
+import dev.onvoid.webrtc.mqtt.handle.JanusMessageWebSocketHandler;
+import dev.onvoid.webrtc.mqtt.handle.MqttMessageWebSocketHandler;
 import dev.onvoid.webrtc.sfu.enums.MsgType;
 import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.model.WSMessage;
@@ -35,11 +37,21 @@ public class CreateSDObserver implements CreateSessionDescriptionObserver {
                         SignalHandle signalHandle = client.getSignalHandle();
                         if(null != signalHandle){
                             if(client.getNewContact().getType() == NewContact.PeerConnectionDirect.RECIVE.getType()){
-                                WSMessage wsMsg = new WSMessage(MsgType.sdp, JSONObject.toJSONString(description), "", client.getNewContact().getSrcClientId());
-                                signalHandle.sendOneMessage(client.getNewContact().getSrcClientId(), JSONObject.toJSONString(wsMsg));
+                                String[] singleServerIds = MqttMessageWebSocketHandler.sendTopic.split("/");
+                                if(client.getNewContact().getSrcClientId().equals(singleServerIds[singleServerIds.length-1])){
+                                    JanusMessageWebSocketHandler.answerSdp = JSONObject.toJSONString(description);
+                                }else {
+                                    WSMessage wsMsg = new WSMessage(MsgType.sdp, JSONObject.toJSONString(description), "", client.getNewContact().getSrcClientId());
+                                    signalHandle.sendOneMessage(client.getNewContact().getSrcClientId(), JSONObject.toJSONString(wsMsg));
+                                }
                             }else{
-                                WSMessage wsMsg = new WSMessage(MsgType.sdp, JSONObject.toJSONString(description), client.getNewContact().getSrcClientId(), client.getNewContact().getToClientId());
-                                signalHandle.sendOneMessage(client.getNewContact().getToClientId(), JSONObject.toJSONString(wsMsg));
+                                String[] singleServerIds = MqttMessageWebSocketHandler.sendTopic.split("/");
+                                if(client.getNewContact().getToClientId().equals(singleServerIds[singleServerIds.length-1])){
+                                    JanusMessageWebSocketHandler.offerSdp = JSONObject.toJSONString(description);
+                                }else {
+                                    WSMessage wsMsg = new WSMessage(MsgType.sdp, JSONObject.toJSONString(description), client.getNewContact().getSrcClientId(), client.getNewContact().getToClientId());
+                                    signalHandle.sendOneMessage(client.getNewContact().getToClientId(), JSONObject.toJSONString(wsMsg));
+                                }
                             }
                         }
                     }

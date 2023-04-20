@@ -46,7 +46,7 @@ public class DemoParseContextImpl implements ParseContextService {
         JSONObject content = JSONObject.parseObject(msg.getContent());
         String sdpType = content.getString("type");
         if(RTCSdpType.OFFER.name().equalsIgnoreCase(sdpType)){
-            client2PeerConnectionService.setSdpOffer(msg.getSClientId(), content.getString("sdp"));
+                client2PeerConnectionService.setSdpOffer(msg.getSClientId(), content.getString("sdp"));
         }else if(RTCSdpType.ANSWER.name().equalsIgnoreCase(sdpType)){
             client2PeerConnectionService.setSdpAnswer(msg.getSClientId(), msg.getTClientId(), content.getString("sdp"));
         }
