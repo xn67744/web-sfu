@@ -16,7 +16,6 @@ logs
 .springBeans
 *.idea/
 .idea/
-
 *.mvn/
 *.cmd
 mvnw
