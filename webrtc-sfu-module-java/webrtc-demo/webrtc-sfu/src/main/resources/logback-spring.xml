@@ -3,7 +3,6 @@
     <!-- 定义日志文件的存储地址,勿在 LogBack 的配置中使用相对路径 -->
     <property name="INFO_PATH" value="logs/webrtc-sfu-module/info"/>
     <property name="ERROR_PATH" value="logs/webrtc-sfu-module/error"/>
-    <property name="SQL_PATH" value="logs/webrtc-sfu-module/sql"/>
     <!-- 项目名称 -->
     <property name="APP_NAME" value="webrtc-sfu-module"/>
     <!-- 控制台输出 -->
@@ -42,31 +41,6 @@
         </filter>
     </appender>
 
-    <appender name="SQL_FILE"
-              class="ch.qos.logback.core.rolling.RollingFileAppender">
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-            <!--日志文件输出的文件名 -->
-            <FileNamePattern>${SQL_PATH}/${APP_NAME}-%d{yyyy-MM-dd}.%i.log
-            </FileNamePattern>
-            <MaxHistory>100</MaxHistory>
-            <TimeBasedFileNamingAndTriggeringPolicy
-                    class="ch.qos.logback.core.rolling.SizeAndTimeBasedFNATP">
-                <MaxFileSize>50MB</MaxFileSize>
-            </TimeBasedFileNamingAndTriggeringPolicy>
-        </rollingPolicy>
-        <encoder>
-            <pattern>
-                %d %p (%file:%line\)- %m%n
-            </pattern>
-            <charset>UTF-8</charset>
-        </encoder>
-        <filter class="ch.qos.logback.classic.filter.LevelFilter">
-            <level>DEBUG</level>
-            <onMatch>ACCEPT</onMatch>
-            <onMismatch>DENY</onMismatch>
-        </filter>
-    </appender>
-
     <!-- error级别日志文件 -->
     <appender name="ERROR_FILE"
               class="ch.qos.logback.core.rolling.RollingFileAppender">
@@ -90,10 +64,6 @@
         </filter>
     </appender>
 
-    <logger name="com.mti" level="DEBUG" >
-        <!--<appender-ref ref="SQL_FILE"/>-->
-        <appender-ref ref="SQL_FILE"/>
-    </logger>
 
     <!-- 日志输出级别 ERROR,WARN,INFO,DEBUG -->
     <root level="DEBUG">

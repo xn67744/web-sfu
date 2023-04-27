@@ -3,13 +3,14 @@ package dev.onvoid.webrtc.sfu.observers;
 
 import dev.onvoid.webrtc.SetSessionDescriptionObserver;
 import dev.onvoid.webrtc.sfu.net.NewPeerConnectionClient;
+import lombok.extern.slf4j.Slf4j;
+
 import java.lang.System.Logger.Level;
 import java.util.concurrent.ExecutorService;
 
 /**设置sdp回调**/
+@Slf4j
 public class SetSDObserver implements SetSessionDescriptionObserver {
-
-    private static final System.Logger LOGGER = System.getLogger(SetSDObserver.class.getName());
 
     private NewPeerConnectionClient client;
     private ExecutorService executor;
@@ -32,7 +33,7 @@ public class SetSDObserver implements SetSessionDescriptionObserver {
     @Override
     public void onFailure(String error) {
         executor.execute(() -> {
-            LOGGER.log(Level.ERROR, "Set RTCSessionDescription failed: " + error);
+            log.error("Set RTCSessionDescription failed: " + error);
         });
     }
 }

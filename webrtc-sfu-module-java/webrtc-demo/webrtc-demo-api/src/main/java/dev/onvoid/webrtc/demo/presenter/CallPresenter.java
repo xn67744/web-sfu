@@ -29,8 +29,6 @@ import javax.inject.Inject;
 
 public class CallPresenter extends Presenter<CallView> {
 
-	private static Logger LOGGER = System.getLogger(CallPresenter.class.getName());
-
 	private final ViewContextFactory viewFactory;
 
 	private final PeerConnectionService peerConnectionService;
