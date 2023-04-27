@@ -26,4 +26,6 @@ public interface Client2PeerConnectionService {
     void definition(String sClientId, String tClientId, int maxBitrate);
 
     void createNewPeerConnectionClient(String sClientId, String tClientId, NewContact.PeerConnectionDirect type, String singleServerId);
+
+    void createNewPeerConnectionClient(String sClientId, String tClientId, NewContact.PeerConnectionDirect type, String singleServerId, int model);
 }

@@ -9,6 +9,7 @@ import dev.onvoid.webrtc.mqtt.handle.MqttMessageWebSocketHandler;
 import dev.onvoid.webrtc.sfu.enums.MsgType;
 import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.model.WSMessage;
+import dev.onvoid.webrtc.sfu.net.EndPointClient;
 import dev.onvoid.webrtc.sfu.net.NewPeerConnectionClient;
 import dev.onvoid.webrtc.sfu.service.SignalHandle;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +29,7 @@ public class CreateSDObserver implements CreateSessionDescriptionObserver {
 
     @Override
     public void onSuccess(RTCSessionDescription description) {
-        log.debug(description.sdp);
+        //log.debug("sdp 创建内容："+description.sdp);
         executor.execute(() -> {
             client.getRTCPeerConnection().setLocalDescription(description, new SetSessionDescriptionObserver() {
                 @Override

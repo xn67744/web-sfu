@@ -12,6 +12,7 @@ import dev.onvoid.webrtc.media.audio.AudioOptions;
 import dev.onvoid.webrtc.media.audio.AudioTrack;
 import dev.onvoid.webrtc.media.audio.AudioTrackSource;
 import dev.onvoid.webrtc.media.video.*;
+import dev.onvoid.webrtc.mqtt.handle.JanusMessageWebSocketHandler;
 import dev.onvoid.webrtc.sfu.enums.MsgType;
 import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.model.NewRTCIceCandidate;
@@ -33,7 +34,7 @@ import static java.util.Objects.nonNull;
 public class NewPeerConnectionClient implements PeerConnectionObserver {
 
 
-    private static final System.Logger LOGGER = System.getLogger(NewPeerConnectionClient.class.getName());
+    //private static final System.Logger LOGGER = System.getLogger(NewPeerConnectionClient.class.getName());
 
     private final ExecutorService executor;
 
@@ -128,7 +129,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
                 if (track.getKind().equals(MediaStreamTrack.AUDIO_TRACK_KIND)) {
                     track.setEnabled(active);
 
-                    LOGGER.log(Level.INFO, "Track \"{0}\" set enabled to \"{1}\"",
+                    log.info("Track \"{0}\" set enabled to \"{1}\"",
                             track.getId(), active);
                 }
             }
@@ -149,7 +150,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
                 if (track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
                     track.setEnabled(active);
 
-                    LOGGER.log(Level.INFO, "Track \"{0}\" set enabled to \"{1}\"",
+                    log.info("Track \"{0}\" set enabled to \"{1}\"",
                             track.getId(), active);
                 }
             }
@@ -364,7 +365,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             @Override
             public void onBufferedAmountChange(long previousAmount) {
                 execute(() -> {
-                    LOGGER.log(Level.INFO, "RTCDataChannel \"{0}\" buffered amount changed to {1}",
+                    log.info("RTCDataChannel \"{0}\" buffered amount changed to {1}",
                             channel.getLabel(),
                             previousAmount);
                 });
@@ -373,7 +374,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             @Override
             public void onStateChange() {
                 execute(() -> {
-                    LOGGER.log(Level.INFO, "RTCDataChannel \"{0}\" state: {1}",
+                    log.info("RTCDataChannel \"{0}\" state: {1}",
                             channel.getLabel(),
                             channel.getState());
                 });
@@ -387,7 +388,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
                         //decodeMessage(buffer);
                     }
                     catch (Exception e) {
-                        LOGGER.log(Level.ERROR, "Decode data channel message failed", e);
+                        log.error("Decode data channel message failed", e);
                     }
                 });
             }
@@ -403,7 +404,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
 //                if (nonNull(peerConnectionContext.onStatsReport)) {
 //                    peerConnectionContext.onStatsReport.accept(report);
 //                }
-                System.out.println(report);
+//                System.out.println(report);
             });
         });
         execute(() -> {
@@ -418,7 +419,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      */
     public void drainIceCandidates() {
         if (nonNull(queuedRemoteCandidates)) {
-            LOGGER.log(Level.INFO, "Add " + queuedRemoteCandidates.size() + " remote candidates");
+            log.info("Add " + queuedRemoteCandidates.size() + " remote candidates");
             queuedRemoteCandidates.forEach(peerConnection::addIceCandidate);
             queuedRemoteCandidates = null;
         }
@@ -436,41 +437,10 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      *
      * @param description
      */
-    private void setLocalDescription(RTCSessionDescription description) {
+    public void setLocalDescription(RTCSessionDescription description) {
         peerConnection.setLocalDescription(description, new SetSDObserver(this, executor));
     }
 
-//    public void sendWSMsgById(WSMessage wsMsg){
-//        EndPointClient client = SignalHandle.clientMap.get(contact.getWebsockId());
-//        if(null == client){
-//            log.error("wsId:"+contact.getWebsockId()+" no client!");
-//            return;
-//        }
-//        Session session = client.getWebSocketSession();
-//        if(null == session || !session.isOpen()){
-//            log.error("wsId:"+contact.getWebsockId()+" websocket is closed!");
-//            return;
-//        }
-//        session.getAsyncRemote().sendText(JSONObject.toJSONString(wsMsg));
-//    }
-
-//    /**
-//     * 通知其他的
-//     * @param consumer
-//     * @param value
-//     * @param <T>
-//     */
-//    private <T> void notify(Consumer<T> consumer, T value) {
-//        if (nonNull(consumer)) {
-//            execute(() -> consumer.accept(value));
-//        }
-//    }
-//
-//    private <T> void notify(BiConsumer<NewContact, T> consumer, T value) {
-//        if (nonNull(consumer)) {
-//            execute(() -> consumer.accept(contact, value));
-//        }
-//    }
 
     private void execute(Runnable runnable) {
         executor.execute(runnable);
@@ -481,7 +451,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             executor.submit(runnable).get();
         }
         catch (Exception e) {
-            LOGGER.log(Level.ERROR, "Execute task failed");
+            log.error( "Execute task failed");
         }
     }
 
@@ -506,9 +476,9 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      */
     @Override
     public void onRenegotiationNeeded() {
-        LOGGER.log(Level.DEBUG, " ===>Renegotiation");
+        log.debug( " ===>Renegotiation");
         if (nonNull(peerConnection.getRemoteDescription())) {
-            LOGGER.log(Level.INFO, "Renegotiation needed");
+            log.info("Renegotiation needed");
         }
     }
 
@@ -518,7 +488,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      */
     @Override
     public void onConnectionChange(RTCPeerConnectionState state) {
-        //LOGGER.log(Level.DEBUG, " ===>onConnectionChange");
+        //log.debug( " ===>onConnectionChange");
         log.debug("peerConnection : " + contact.getSrcClientId() + ", type : " + contact.getType()+", state : " + state.name());
         //notify(onPeerConnectionState, state);
     }
@@ -540,18 +510,27 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      */
     @Override
     public void onIceCandidate(RTCIceCandidate candidate) {
-        LOGGER.log(Level.DEBUG, " ===>onIceCandidate");
+        log.debug( " ===>onIceCandidate");
         if (isNull(peerConnection)) {
-            LOGGER.log(Level.ERROR, "PeerConnection was not initialized");
+            log.error( "PeerConnection was not initialized");
             return;
         }
         try {
             if(contact.getType() == NewContact.PeerConnectionDirect.RECIVE.getType()){
+                if(contact.getSrcClientId().equals("11804")){
+                    JanusMessageWebSocketHandler.answerIces.add(candidate);
+                }
                 NewRTCIceCandidate newCandidate = new NewRTCIceCandidate(candidate);
                 WSMessage wsMsg = new WSMessage(MsgType.candidate, JSONObject.toJSONString(newCandidate), "", contact.getSrcClientId());
                 wsMsg.setPctype(contact.getType());
                 signalHandle.sendOneMessage(contact.getSrcClientId(), JSONObject.toJSONString(wsMsg));
             }else{
+                if(contact.getToClientId().equals("11804")){
+                    if(JanusMessageWebSocketHandler.offerIces.size() == 3){
+                        JanusMessageWebSocketHandler.offerIces.clear();
+                    }
+                    JanusMessageWebSocketHandler.offerIces.add(candidate);
+                }
                 NewRTCIceCandidate newCandidate = new NewRTCIceCandidate(candidate);
                 WSMessage wsMsg = new WSMessage(MsgType.candidate, JSONObject.toJSONString(newCandidate), contact.getSrcClientId(), contact.getToClientId());
                 wsMsg.setPctype(contact.getType());
@@ -559,7 +538,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             }
         }
         catch (Exception e) {
-            LOGGER.log(Level.ERROR, "Send RTCIceCandidate failed", e);
+            log.error( "Send RTCIceCandidate failed", e);
         }
     }
 
@@ -569,9 +548,9 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      */
     @Override
     public void onIceCandidatesRemoved(RTCIceCandidate[] candidates) {
-        LOGGER.log(Level.DEBUG, " ===>onIceCandidatesRemoved");
+        log.debug( " ===>onIceCandidatesRemoved");
         if (isNull(peerConnection)) {
-            LOGGER.log(Level.ERROR, "PeerConnection was not initialized");
+            log.error( "PeerConnection was not initialized");
             return;
         }
 
@@ -591,53 +570,53 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             }
         }
         catch (Exception e) {
-            LOGGER.log(Level.ERROR, "Send removed RTCIceCandidates failed", e);
+            log.error( "Send removed RTCIceCandidates failed", e);
         }
     }
 
     @Override
     public void onSignalingChange(RTCSignalingState state) {
-        LOGGER.log(Level.DEBUG, " ===>onSignalingChange " + state.name());
+        log.debug( " ===>onSignalingChange " + state.name());
     }
 
     @Override
     public void onIceConnectionChange(RTCIceConnectionState state) {
-        LOGGER.log(Level.DEBUG, " ===>onIceConnectionChange");
+        log.debug( " ===>onIceConnectionChange");
     }
 
     @Override
     public void onStandardizedIceConnectionChange(RTCIceConnectionState state) {
-        LOGGER.log(Level.DEBUG, " ===>onIceConnectionChange");
+        log.debug( " ===>onIceConnectionChange");
     }
 
     @Override
     public void onIceConnectionReceivingChange(boolean receiving) {
-        LOGGER.log(Level.DEBUG, " ===>onIceConnectionReceivingChange");
+        log.debug( " ===>onIceConnectionReceivingChange");
     }
 
     @Override
     public void onIceGatheringChange(RTCIceGatheringState state) {
-        LOGGER.log(Level.DEBUG, " ===>onIceGatheringChange");
+        log.debug( " ===>onIceGatheringChange");
     }
 
     @Override
     public void onIceCandidateError(RTCPeerConnectionIceErrorEvent event) {
-        LOGGER.log(Level.DEBUG, " ===>onIceCandidateError");
+        log.debug( " ===>onIceCandidateError");
     }
 
     @Override
     public void onAddStream(MediaStream stream) {
-        LOGGER.log(Level.DEBUG, " ===>onAddStream");
+        log.debug( " ===>onAddStream");
     }
 
     @Override
     public void onRemoveStream(MediaStream stream) {
-        LOGGER.log(Level.DEBUG, " ===>onRemoveStream");
+        log.debug( " ===>onRemoveStream");
     }
 
     @Override
     public void onAddTrack(RTCRtpReceiver receiver, MediaStream[] mediaStreams) {
-        LOGGER.log(Level.DEBUG, " ===>onAddTrack");
+        log.debug( " ===>onAddTrack");
     }
 
     /**
