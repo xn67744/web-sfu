@@ -54,6 +54,7 @@ target_include_directories(${PROJECT_NAME}
 		include/api
 		include/media
 		include/rtc
+		ffmpeg/include
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
@@ -73,8 +74,13 @@ elseif(LINUX)
 elseif(WIN32)
     message(STATUS "======> SYSTEM WIN32")
 	target_link_libraries(${PROJECT_NAME} mf.lib mfreadwrite.lib mfplat.lib mfuuid.lib)
+	target_link_libraries(${PROJECT_NAME}
+    	"${CMAKE_SOURCE_DIR}/ffmpeg/lib/avcodec.lib"
+    	"${CMAKE_SOURCE_DIR}/ffmpeg/lib/avformat.lib"
+    	"${CMAKE_SOURCE_DIR}/ffmpeg/lib/avutil.lib"
+    	"${CMAKE_SOURCE_DIR}/ffmpeg/lib/swscale.lib"
+    )
 endif()
-
 message(STATUS "======> TARGETS ${PROJECT_NAME},  ${CMAKE_INSTALL_PREFIX} ")
 install(TARGETS ${PROJECT_NAME}
 	RUNTIME DESTINATION ${CMAKE_INSTALL_PREFIX} COMPONENT Runtime

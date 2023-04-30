@@ -11,8 +11,9 @@
 #include <string>
 
 extern "C" {
-#include "third_party/ffmpeg/libavformat/avformat.h"
-#include "third_party/ffmpeg/libavformat/swscale.h"
+#include "../ffmpeg/include/libavcodec/avcodec.h"
+#include "../ffmpeg/include/libavformat/avformat.h"
+#include "../ffmpeg/include/libswscale/swscale.h"
 }
 
 namespace jni

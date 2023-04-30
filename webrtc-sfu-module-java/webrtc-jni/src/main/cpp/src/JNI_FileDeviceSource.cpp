@@ -5,7 +5,7 @@
 #include "JavaObject.h"
 #include "JavaString.h"
 #include "JavaUtils.h"
-
+#include "media/video/FileDevice.h"
 JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_media_file_FileDeviceSource_setFileCaptureDevice
 (JNIEnv * env, jobject caller, jobject device)
 {

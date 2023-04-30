@@ -3,12 +3,12 @@
 #include "api/video/i420_buffer.h"
 #include "libyuv/convert.h"
 #include "system_wrappers/include/sleep.h"
-#include "third_party/libyuv/include/libyuv/video_common.h"
+#include "libyuv/video_common.h"
 
 extern "C" {
-#include "third_party/ffmpeg/libavformat/avcodec.h"
-#include "third_party/ffmpeg/libavformat/avformat.h"
-#include "third_party/ffmpeg/libavformat/swscale.h"
+#include "../ffmpeg/include/libavcodec/avcodec.h"
+#include "../ffmpeg/include/libavformat/avformat.h"
+#include "../ffmpeg/include/libswscale/swscale.h"
 }
 
 namespace jni
