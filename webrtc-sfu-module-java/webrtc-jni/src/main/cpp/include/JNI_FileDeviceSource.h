@@ -12,7 +12,7 @@ extern "C" {
      * Signature: (Ldev/onvoid/webrtc/media/file/FileDevice;)V
      */
     JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_media_file_FileDeviceSource_setFileCaptureDevice
-    (JNIEnv *, jobject, jobject);
+    (JNIEnv *, jobject, jstring);
 
     /*
      * Class:     dev_onvoid_webrtc_media_file_FileDeviceSource

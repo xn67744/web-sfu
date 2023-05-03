@@ -5,21 +5,23 @@
 #include "JavaObject.h"
 #include "JavaString.h"
 #include "JavaUtils.h"
-#include "media/video/FileDevice.h"
+#include "rtc_base/ref_counted_object.h"
+#include "rtc_base/logging.h"
 JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_media_file_FileDeviceSource_setFileCaptureDevice
-(JNIEnv * env, jobject caller, jobject device)
+(JNIEnv * env, jobject caller, jstring filePath)
 {
-    if (!device) {
-        env->Throw(jni::JavaNullPointerException(env, "FileDevice is null"));
+    if (!filePath) {
+        env->Throw(jni::JavaNullPointerException(env, "File path is null"));
         return;
     }
 
-    jni::FileTrackDeviceSource * fileSource = GetHandle<jni::FileTrackDeviceSource>(env, caller);
-    CHECK_HANDLE(fileSource);
+    std::string file_path = jni::JavaString::toNative(env, jni::JavaLocalRef<jstring>(env, filePath));
 
-    const auto dev = jni::FileDevice::toNativeFileDevice(env, jni::JavaLocalRef<jobject>(env, device));
-
-    fileSource->setFileDevice(std::make_shared<jni::avdev::FileDevice>(dev.getName(), dev.getDescriptor()));
+    jni::FileTrackDeviceSource *fileSource = new jni::FileTrackDeviceSource(file_path);
+    SetHandle(env, caller, fileSource);
+    //CHECK_HANDLE(fileSource);
+    //const std::string file_path = jni::JavaToStdString(env, filePath);
+    //fileSource->setFilePath(file_path);
 }
 
 JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_media_file_FileDeviceSource_start
@@ -70,7 +72,8 @@ JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_media_file_FileDeviceSource_dispos
 JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_media_file_FileDeviceSource_initialize
 (JNIEnv * env, jobject caller)
 {
-    rtc::scoped_refptr<jni::FileTrackDeviceSource> fileSource = new rtc::RefCountedObject<jni::FileTrackDeviceSource>();
 
-    SetHandle(env, caller, fileSource.release());
+    rtc::scoped_refptr<jni::FileTrackDeviceSource> videoSource = new rtc::RefCountedObject<jni::FileTrackDeviceSource>();
+
+    SetHandle(env, caller, videoSource.release());
 }

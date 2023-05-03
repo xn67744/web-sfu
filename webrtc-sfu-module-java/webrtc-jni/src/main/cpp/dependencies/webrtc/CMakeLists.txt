@@ -88,6 +88,8 @@ message(STATUS "WebRTC checkout branch: ${WEBRTC_BRANCH}")
 message(STATUS "WebRTC target CPU: ${TARGET_CPU}")
 message(STATUS "WebRTC build type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "WebRTC install path: ${WEBRTC_INSTALL_DIR}")
+message(STATUS "WebRTC lib path: ${WEBRTC_LIB_PATH}")
+message(STATUS "WebRTC lib install path: ${WEBRTC_LIB_PATH_INSTALLED}")
 
 if(EXISTS "${WEBRTC_LIB_PATH_INSTALLED}")
 	set(TARGET_INC_DIR ${WEBRTC_INSTALL_DIR}/include)
@@ -104,6 +106,7 @@ target_include_directories(${PROJECT_NAME}
 		${TARGET_INC_DIR}/third_party/libyuv/include
 )
 target_link_libraries(${PROJECT_NAME} ${TARGET_LINK_LIB})
+message(STATUS "WebRTC target lib path: ${TARGET_LINK_LIB}")
 
 if(APPLE)
 	target_compile_definitions(${PROJECT_NAME} PUBLIC WEBRTC_MAC WEBRTC_POSIX)
@@ -147,13 +150,6 @@ if (PATCHES)
 		endif()
 	endforeach(PATCH)
 endif()
-
-
-
-
-
-
-
 
 install(FILES "${WEBRTC_LIB_PATH}" DESTINATION "${WEBRTC_INSTALL_DIR}/lib")
 install(
