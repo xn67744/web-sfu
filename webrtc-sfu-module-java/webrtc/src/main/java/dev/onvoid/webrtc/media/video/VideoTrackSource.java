@@ -27,4 +27,12 @@ public class VideoTrackSource extends MediaSource {
 
 	}
 
+	protected void startCapture() {
+		// 开始捕获视频帧
+	}
+
+	protected void stopCapture() {
+		// 停止捕获视频帧
+	}
+
 }

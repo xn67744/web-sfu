@@ -47,6 +47,14 @@ public enum MsgType {
     definition,
 
     /** 保存 */
-    recordStream;
+    recordStream,
 
+    /** 播放文件 */
+    playVideo,
+
+    /** 调度 */
+    dispatch,
+
+    /** Sip呼叫 */
+    sipCall;
 }

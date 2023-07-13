@@ -34,10 +34,10 @@
     <orderEntry type="library" name="Maven: org.openjfx:javafx-base:win:13.0.2" level="project" />
     <orderEntry type="library" name="Maven: org.openjfx:javafx-fxml:13.0.2" level="project" />
     <orderEntry type="library" name="Maven: org.openjfx:javafx-fxml:win:13.0.2" level="project" />
-    <orderEntry type="library" name="Maven: dev.onvoid.webrtc:webrtc-java:0.7.0-SNAPSHOT" level="project" />
+    <orderEntry type="module" module-name="webrtc-java" />
     <orderEntry type="library" name="Maven: com.alibaba:fastjson:1.2.4" level="project" />
     <orderEntry type="library" name="Maven: commons-io:commons-io:2.6" level="project" />
-    <orderEntry type="library" name="Maven: dev.onvoid.webrtc:webrtc-java:windows-x86_64:0.7.0-SNAPSHOT" level="project" />
+    <orderEntry type="module" module-name="webrtc-java" />
     <orderEntry type="library" name="Maven: log4j:log4j:1.2.16" level="project" />
     <orderEntry type="library" scope="TEST" name="Maven: org.junit.jupiter:junit-jupiter-api:5.6.0" level="project" />
     <orderEntry type="library" scope="TEST" name="Maven: org.apiguardian:apiguardian-api:1.1.0" level="project" />

@@ -9,11 +9,12 @@ FILE(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pseudo.cxx
 add_library(${PROJECT_NAME} STATIC pseudo.cxx pseudo.hxx)
 
 if(NOT DEFINED TARGET_CPU)
-	if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-		set(TARGET_CPU "x86")
-	elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
-		set(TARGET_CPU "x64")
-	endif()
+	# if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+	# 	set(TARGET_CPU "x86")
+	# elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
+	# 	set(TARGET_CPU "x64")
+	# endif()
+	set(TARGET_CPU "x64")
 endif()
 
 if(NOT DEFINED WEBRTC_BRANCH)

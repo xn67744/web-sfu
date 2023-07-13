@@ -9,6 +9,7 @@
       <module fileurl="file://$PROJECT_DIR$/webrtc-jni/webrtc-java-jni.iml" filepath="$PROJECT_DIR$/webrtc-jni/webrtc-java-jni.iml" />
       <module fileurl="file://$PROJECT_DIR$/webrtc-java-parent.iml" filepath="$PROJECT_DIR$/webrtc-java-parent.iml" />
       <module fileurl="file://$PROJECT_DIR$/webrtc-demo/webrtc-sfu/webrtc-sfu.iml" filepath="$PROJECT_DIR$/webrtc-demo/webrtc-sfu/webrtc-sfu.iml" />
+      <module fileurl="file://$PROJECT_DIR$/webrtc-sip-gateway/webrtc-sip-gateway.iml" filepath="$PROJECT_DIR$/webrtc-sip-gateway/webrtc-sip-gateway.iml" />
     </modules>
   </component>
 </project>

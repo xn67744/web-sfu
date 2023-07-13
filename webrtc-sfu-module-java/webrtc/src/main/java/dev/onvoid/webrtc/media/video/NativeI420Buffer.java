@@ -121,7 +121,7 @@ public class NativeI420Buffer extends RefCountedObject implements I420Buffer {
 	 * Wraps existing ByteBuffers into NativeI420Buffer object without copying the
 	 * contents.
 	 */
-	private static I420Buffer wrap(int width, int height, ByteBuffer dataY, int strideY, ByteBuffer dataU,
+	public static I420Buffer wrap(int width, int height, ByteBuffer dataY, int strideY, ByteBuffer dataU,
 			int strideU, ByteBuffer dataV, int strideV) {
 		if (dataY == null || dataU == null || dataV == null) {
 			throw new IllegalArgumentException("Data buffers cannot be null");
@@ -146,8 +146,8 @@ public class NativeI420Buffer extends RefCountedObject implements I420Buffer {
 
 		return new NativeI420Buffer(width, height, dataY, strideY, dataU, strideU, dataV, strideV);
 	}
-	
-	private static VideoFrameBuffer cropAndScale(final I420Buffer buffer, int cropX, int cropY,
+
+	public static VideoFrameBuffer cropAndScale(final I420Buffer buffer, int cropX, int cropY,
 			int cropWidth, int cropHeight, int scaleWidth, int scaleHeight) {
 		if (cropWidth == scaleWidth && cropHeight == scaleHeight) {
 			// No scaling.
@@ -175,7 +175,7 @@ public class NativeI420Buffer extends RefCountedObject implements I420Buffer {
 		return newBuffer;
 	}
 
-	private static void checkCapacity(ByteBuffer data, int width, int height, int stride) {
+	public static void checkCapacity(ByteBuffer data, int width, int height, int stride) {
 		// The last row does not necessarily need padding.
 		final int minCapacity = stride * (height - 1) + width;
 		
@@ -185,7 +185,7 @@ public class NativeI420Buffer extends RefCountedObject implements I420Buffer {
 		}
 	}
 
-	private static native void cropAndScale(ByteBuffer srcY, int srcStrideY,
+	public static native void cropAndScale(ByteBuffer srcY, int srcStrideY,
 		      ByteBuffer srcU, int srcStrideU, ByteBuffer srcV, int srcStrideV, int cropX, int cropY,
 		      int cropWidth, int cropHeight, ByteBuffer dstY, int dstStrideY, ByteBuffer dstU,
 		      int dstStrideU, ByteBuffer dstV, int dstStrideV, int scaleWidth, int scaleHeight);

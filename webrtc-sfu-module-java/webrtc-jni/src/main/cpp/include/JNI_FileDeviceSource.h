@@ -46,6 +46,11 @@ extern "C" {
     JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_media_file_FileDeviceSource_initialize
     (JNIEnv *, jobject);
 
+
+    JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_FileDeviceSource_startCapture
+    (JNIEnv*, jobject, jlong);
+
+
 #ifdef __cplusplus
 }
 #endif

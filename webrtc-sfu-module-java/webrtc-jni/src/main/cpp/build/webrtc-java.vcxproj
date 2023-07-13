@@ -1,0 +1,472 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="16.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|win32">
+      <Configuration>Debug</Configuration>
+      <Platform>win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|win32">
+      <Configuration>Release</Configuration>
+      <Platform>win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="MinSizeRel|win32">
+      <Configuration>MinSizeRel</Configuration>
+      <Platform>win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="RelWithDebInfo|win32">
+      <Configuration>RelWithDebInfo</Configuration>
+      <Platform>win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{59ECA774-0D10-300D-A941-6BB42C064782}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0.22621.0</WindowsTargetPlatformVersion>
+    <Keyword>Win32Proj</Keyword>
+    <Platform>win32</Platform>
+    <ProjectName>webrtc-java</ProjectName>
+    <VCProjectUpgraderObjectName>NoUpgrade</VCProjectUpgraderObjectName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v142</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v142</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v142</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v142</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <_ProjectFileVersion>10.0.20506.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\Debug\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">webrtc-java.dir\Debug\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">webrtc-java</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">.dll</TargetExt>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">true</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">true</GenerateManifest>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|win32'">D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\Release\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|win32'">webrtc-java.dir\Release\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Release|win32'">webrtc-java</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Release|win32'">.dll</TargetExt>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Release|win32'">false</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Release|win32'">true</GenerateManifest>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\MinSizeRel\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">webrtc-java.dir\MinSizeRel\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">webrtc-java</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">.dll</TargetExt>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">false</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">true</GenerateManifest>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\RelWithDebInfo\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">webrtc-java.dir\RelWithDebInfo\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">webrtc-java</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">.dll</TargetExt>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">true</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">true</GenerateManifest>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <LanguageStandard>stdcpp14</LanguageStandard>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;WEBRTC_WIN;NOMINMAX;WIN32_LEAN_AND_MEAN;CMAKE_INTDIR="Debug";webrtc_java_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <DebugInformationFormat>
+      </DebugInformationFormat>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;WEBRTC_WIN;NOMINMAX;WIN32_LEAN_AND_MEAN;CMAKE_INTDIR=\"Debug\";webrtc_java_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <Link>
+      <AdditionalDependencies>dependencies\jni-voithos\Debug\jni-voithos.lib;dependencies\webrtc\Debug\webrtc.lib;mf.lib;mfreadwrite.lib;mfplat.lib;mfuuid.lib;E:\webrtc\src\out\x64\obj\webrtc.lib;D3D11.lib;DXGI.lib;user32.lib;gdi32.lib;iphlpapi.lib;dmoguids.lib;msdmo.lib;secur32.lib;strmiids.lib;winmm.lib;wmcodecdspuuid.lib;ws2_32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /machine:X86</AdditionalOptions>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <ImportLibrary>D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/Debug/webrtc-java.lib</ImportLibrary>
+      <ProgramDataBaseFile>D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/Debug/webrtc-java.pdb</ProgramDataBaseFile>
+      <SubSystem>Console</SubSystem>
+    </Link>
+    <ProjectReference>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|win32'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <LanguageStandard>stdcpp14</LanguageStandard>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;WEBRTC_WIN;NOMINMAX;WIN32_LEAN_AND_MEAN;CMAKE_INTDIR="Release";webrtc_java_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <DebugInformationFormat>
+      </DebugInformationFormat>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;WEBRTC_WIN;NOMINMAX;WIN32_LEAN_AND_MEAN;CMAKE_INTDIR=\"Release\";webrtc_java_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <Link>
+      <AdditionalDependencies>dependencies\jni-voithos\Release\jni-voithos.lib;dependencies\webrtc\Release\webrtc.lib;mf.lib;mfreadwrite.lib;mfplat.lib;mfuuid.lib;E:\webrtc\src\out\x64\obj\webrtc.lib;D3D11.lib;DXGI.lib;user32.lib;gdi32.lib;iphlpapi.lib;dmoguids.lib;msdmo.lib;secur32.lib;strmiids.lib;winmm.lib;wmcodecdspuuid.lib;ws2_32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /machine:X86</AdditionalOptions>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <ImportLibrary>D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/Release/webrtc-java.lib</ImportLibrary>
+      <ProgramDataBaseFile>D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/Release/webrtc-java.pdb</ProgramDataBaseFile>
+      <SubSystem>Console</SubSystem>
+    </Link>
+    <ProjectReference>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp14</LanguageStandard>
+      <Optimization>MinSpace</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;WEBRTC_WIN;NOMINMAX;WIN32_LEAN_AND_MEAN;CMAKE_INTDIR="MinSizeRel";webrtc_java_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <DebugInformationFormat>
+      </DebugInformationFormat>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;WEBRTC_WIN;NOMINMAX;WIN32_LEAN_AND_MEAN;CMAKE_INTDIR=\"MinSizeRel\";webrtc_java_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <Link>
+      <AdditionalDependencies>dependencies\jni-voithos\MinSizeRel\jni-voithos.lib;dependencies\webrtc\MinSizeRel\webrtc.lib;mf.lib;mfreadwrite.lib;mfplat.lib;mfuuid.lib;E:\webrtc\src\out\x64\obj\webrtc.lib;D3D11.lib;DXGI.lib;user32.lib;gdi32.lib;iphlpapi.lib;dmoguids.lib;msdmo.lib;secur32.lib;strmiids.lib;winmm.lib;wmcodecdspuuid.lib;ws2_32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /machine:X86</AdditionalOptions>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <ImportLibrary>D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/MinSizeRel/webrtc-java.lib</ImportLibrary>
+      <ProgramDataBaseFile>D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/MinSizeRel/webrtc-java.pdb</ProgramDataBaseFile>
+      <SubSystem>Console</SubSystem>
+    </Link>
+    <ProjectReference>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <CompileAs>CompileAsCpp</CompileAs>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp14</LanguageStandard>
+      <Optimization>MaxSpeed</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;WEBRTC_WIN;NOMINMAX;WIN32_LEAN_AND_MEAN;CMAKE_INTDIR="RelWithDebInfo";webrtc_java_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;WEBRTC_WIN;NOMINMAX;WIN32_LEAN_AND_MEAN;CMAKE_INTDIR=\"RelWithDebInfo\";webrtc_java_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\api;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\media;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\include\rtc;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\windows;E:\webrtc\src;E:\webrtc\src\third_party\abseil-cpp;E:\webrtc\src\third_party\libyuv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <Link>
+      <AdditionalDependencies>dependencies\jni-voithos\RelWithDebInfo\jni-voithos.lib;dependencies\webrtc\RelWithDebInfo\webrtc.lib;mf.lib;mfreadwrite.lib;mfplat.lib;mfuuid.lib;E:\webrtc\src\out\x64\obj\webrtc.lib;D3D11.lib;DXGI.lib;user32.lib;gdi32.lib;iphlpapi.lib;dmoguids.lib;msdmo.lib;secur32.lib;strmiids.lib;winmm.lib;wmcodecdspuuid.lib;ws2_32.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /machine:X86</AdditionalOptions>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <ImportLibrary>D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/RelWithDebInfo/webrtc-java.lib</ImportLibrary>
+      <ProgramDataBaseFile>D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/RelWithDebInfo/webrtc-java.pdb</ProgramDataBaseFile>
+      <SubSystem>Console</SubSystem>
+    </Link>
+    <ProjectReference>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <CustomBuild Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\CMakeLists.txt">
+      <StdOutEncoding>UTF-8</StdOutEncoding>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">Building Custom Rule D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SD:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp -BD:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build --check-stamp-file D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCXXInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCommonLanguageInclude.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeGenericSystem.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeInitializeConfigs.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeLanguageInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeRCInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeSystemSpecificInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeSystemSpecificInitialize.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\CMakeCommonCompilerMacros.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\MSVC-C.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\MSVC-CXX.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC-C.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC-CXX.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\WindowsPaths.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeCCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeCXXCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeRCCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeSystem.cmake;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Debug|win32'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|win32'">Building Custom Rule D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|win32'">setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SD:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp -BD:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build --check-stamp-file D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Release|win32'">C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCXXInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCommonLanguageInclude.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeGenericSystem.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeInitializeConfigs.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeLanguageInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeRCInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeSystemSpecificInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeSystemSpecificInitialize.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\CMakeCommonCompilerMacros.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\MSVC-C.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\MSVC-CXX.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC-C.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC-CXX.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\WindowsPaths.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeCCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeCXXCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeRCCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeSystem.cmake;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|win32'">D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Release|win32'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">Building Custom Rule D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SD:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp -BD:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build --check-stamp-file D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCXXInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCommonLanguageInclude.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeGenericSystem.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeInitializeConfigs.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeLanguageInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeRCInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeSystemSpecificInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeSystemSpecificInitialize.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\CMakeCommonCompilerMacros.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\MSVC-C.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\MSVC-CXX.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC-C.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC-CXX.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\WindowsPaths.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeCCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeCXXCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeRCCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeSystem.cmake;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|win32'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">Building Custom Rule D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SD:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp -BD:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build --check-stamp-file D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/src/main/cpp/build/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCXXInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeCommonLanguageInclude.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeGenericSystem.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeInitializeConfigs.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeLanguageInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeRCInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeSystemSpecificInformation.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\CMakeSystemSpecificInitialize.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\CMakeCommonCompilerMacros.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\MSVC-C.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Compiler\MSVC-CXX.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC-C.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC-CXX.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows-MSVC.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\Windows.cmake;C:\Program Files\CMake\share\cmake-3.17\Modules\Platform\WindowsPaths.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeCCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeCXXCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeRCCompiler.cmake;D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\3.17.20200511-g8787079\CMakeSystem.cmake;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|win32'">false</LinkObjects>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_AudioConverter.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_AudioDeviceModule.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_AudioProcessing.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_AudioResampler.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_AudioTrack.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_DesktopCapturer.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_FileDeviceSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_Logging.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_MediaDevices.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_MediaSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_MediaStream.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_MediaStreamTrack.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_NativeI420Buffer.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_PeerConnectionFactory.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_RTCDataChannel.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_RTCDtlsTransport.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_RTCPeerConnection.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_RTCRtpReceiver.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_RTCRtpSender.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_RTCRtpTransceiver.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_RefCountedObject.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_ScreenCapturer.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_VideoBufferConverter.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_VideoCapture.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_VideoDesktopSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_VideoDeviceSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_VideoTrack.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_WebRTC.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\JNI_WindowCapturer.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\WebRTCContext.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\AudioOptions.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\AudioTrackSink.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\CreateSessionDescriptionObserver.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\DataBufferFactory.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\PeerConnectionObserver.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCAnswerOptions.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCConfiguration.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCDataChannelInit.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCDataChannelObserver.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCDtlsTransportObserver.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCIceCandidate.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCIceServer.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCOfferOptions.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCPeerConnectionIceErrorEvent.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtcpParameters.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpCapabilities.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpCodecCapability.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpCodecParameters.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpContributingSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpEncodingParameters.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpHeaderExtension.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpHeaderExtensionCapability.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpParameters.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpSendParameters.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpSynchronizationSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCRtpTransceiverInit.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCSessionDescription.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCStats.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCStatsCollectorCallback.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\RTCStatsReport.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\SetSessionDescriptionObserver.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\VideoFrame.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\VideoTrackSink.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\api\WebRTCUtils.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\Device.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\DeviceChangeListener.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\DeviceManager.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioConverter.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioDevice.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioDeviceManager.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioProcessing.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioProcessingConfig.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioProcessingStats.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioProcessingStreamConfig.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioTransportSink.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\AudioTransportSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\RawAudioFileSink.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\RawAudioFileSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\WavAudioFileSink.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\WavAudioFileSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\audio\windows\WindowsAudioDeviceManager.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\FileTrackDeviceSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\RawVideoFileSink.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\VideoCapture.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\VideoCaptureCapability.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\VideoDevice.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\VideoDeviceManager.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\VideoTrackDesktopSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\VideoTrackDeviceSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\desktop\DesktopCaptureCallback.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\desktop\DesktopCapturer.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\desktop\DesktopFrame.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\desktop\DesktopSource.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\media\video\windows\WindowsVideoDeviceManager.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\platform\windows\ComInitializer.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\platform\windows\MFInitializer.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\platform\windows\MFUtils.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\platform\windows\WinHotplugNotifier.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\rtc\LogSink.cpp" />
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\src\rtc\RTCCertificatePEM.cpp" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\jni\jni.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\Exception.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaArray.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaArrayList.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaBigInteger.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaClasses.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaClass.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaClassLoader.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaClassUtils.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaContext.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaDimension.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaEnum.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaEnums.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaError.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaFactories.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaFactory.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaHashMap.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaIOException.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaIterable.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaList.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaMapIterator.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaNullPointerException.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaObject.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaPrimitive.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaRectangle.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaRef.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaRuntimeException.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaString.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaThreadEnv.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaThrowable.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaUtils.h" />
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\jni-voithos\include\JavaWrappedException.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\ZERO_CHECK.vcxproj">
+      <Project>{0DED8DEB-B842-30F1-A71B-E5EF1D4A1CE8}</Project>
+      <Name>ZERO_CHECK</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </ProjectReference>
+    <ProjectReference Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\dependencies\jni-voithos\jni-voithos.vcxproj">
+      <Project>{E2B5C9E5-1D6B-3FC9-9537-360F9B9E9E8E}</Project>
+      <Name>jni-voithos</Name>
+    </ProjectReference>
+    <ProjectReference Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\dependencies\webrtc\webrtc.vcxproj">
+      <Project>{42707F9E-7B16-347A-8170-96CB6017B7C1}</Project>
+      <Name>webrtc</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

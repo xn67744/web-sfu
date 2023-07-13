@@ -5,6 +5,13 @@ if(UNIX AND NOT APPLE)
 	set(LINUX TRUE)
 endif()
 
+set(WEBRTC_BRANCH "branch-heads/4692")
+set(WEBRTC_SRC_DIR "E:/webrtc/")
+set(WEBRTC_INSTALL_DIR "E:/webrtc/build")
+set(CMAKE_BUILD_TYPE "Release")
+set(DCMAKE_INSTALL_PREFIX "D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/target")
+
+
 if(APPLE)
 	set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 	set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -s")
@@ -54,7 +61,14 @@ target_include_directories(${PROJECT_NAME}
 		include/api
 		include/media
 		include/rtc
-		ffmpeg/include
+		# D:/msys64/mingw64/include/libavcodec
+		# D:/msys64/mingw64/include/libavdevice
+		# D:/msys64/mingw64/include/libavfilter
+		# D:/msys64/mingw64/include/libavformat
+		# D:/msys64/mingw64/include/libavutil
+		# D:/msys64/mingw64/include/libswresample
+		# D:/msys64/mingw64/include/libswscale
+
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
@@ -63,6 +77,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 	CXX_EXTENSIONS OFF
 )
 
+#将jni-voithos,webrtc添加到webrtc-java共享库中
 target_link_libraries(${PROJECT_NAME} jni-voithos)
 target_link_libraries(${PROJECT_NAME} webrtc)
 message(STATUS "======> target_link_libraries CLOSE")
@@ -74,12 +89,13 @@ elseif(LINUX)
 elseif(WIN32)
     message(STATUS "======> SYSTEM WIN32")
 	target_link_libraries(${PROJECT_NAME} mf.lib mfreadwrite.lib mfplat.lib mfuuid.lib)
-	target_link_libraries(${PROJECT_NAME}
-    	"${CMAKE_SOURCE_DIR}/ffmpeg/lib/avcodec.lib"
-    	"${CMAKE_SOURCE_DIR}/ffmpeg/lib/avformat.lib"
-    	"${CMAKE_SOURCE_DIR}/ffmpeg/lib/avutil.lib"
-    	"${CMAKE_SOURCE_DIR}/ffmpeg/lib/swscale.lib"
-    )
+	# target_link_libraries(${PROJECT_NAME}
+    # 	"D:/msys64/mingw64/bin/avcodec-60.dll"
+    # 	"D:/msys64/mingw64/bin/avdevice-60.dll"
+    # 	"D:/msys64/mingw64/bin/avfilter-9.dll"
+    # 	"D:/msys64/mingw64/bin/avformat-60.dll"
+    # 	"D:/msys64/mingw64/bin/avutil-58.dll"
+    # )
 endif()
 message(STATUS "======> TARGETS ${PROJECT_NAME},  ${CMAKE_INSTALL_PREFIX} ")
 install(TARGETS ${PROJECT_NAME}

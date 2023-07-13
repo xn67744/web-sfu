@@ -11,6 +11,7 @@
         <module name="webrtc-java-demo-api" />
         <module name="webrtc-java-demo-javafx" />
         <module name="webrtc-sfu" />
+        <module name="webrtc-sip-gateway" />
       </profile>
     </annotationProcessing>
     <bytecodeTargetLevel target="11">
@@ -21,6 +22,7 @@
       <module name="webrtc-java-jni" target="11" />
       <module name="webrtc-java-parent" target="11" />
       <module name="webrtc-sfu" target="11" />
+      <module name="webrtc-sip-gateway" target="11" />
     </bytecodeTargetLevel>
   </component>
 </project>

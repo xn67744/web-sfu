@@ -185,6 +185,7 @@ public class PeerConnectionService implements SignalingListener {
 
 	public void setOnRemoteFrame(BiConsumer<Contact, VideoFrame> consumer) {
 		peerConnectionContext.onRemoteFrame = consumer;
+
 	}
 
 	public void setOnLocalFrame(Consumer<VideoFrame> consumer) {

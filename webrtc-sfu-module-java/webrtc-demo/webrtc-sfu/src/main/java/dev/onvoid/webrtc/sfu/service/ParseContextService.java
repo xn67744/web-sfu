@@ -36,4 +36,10 @@ public interface ParseContextService {
     List<String> getReciveLocalClientIds(WSMessage wsMessage);
 
     void recordStream(WSMessage wsMessage);
+
+    void playVideo(WSMessage wsMessage);
+
+    void dispatch(WSMessage wsMessage);
+
+    void sipCall(WSMessage wsMessage, String singleServerId);
 }

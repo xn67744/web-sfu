@@ -8,6 +8,7 @@ import dev.onvoid.webrtc.sfu.model.NewRTCIceCandidate;
 import dev.onvoid.webrtc.sfu.model.WSMessage;
 import dev.onvoid.webrtc.sfu.net.EndPointClient;
 import dev.onvoid.webrtc.sfu.net.NewPeerConnectionClient;
+import dev.onvoid.webrtc.sfu.utils.MP4TrackSender;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -48,6 +49,9 @@ public class DemoParseContextImpl implements ParseContextService {
         if(RTCSdpType.OFFER.name().equalsIgnoreCase(sdpType)){
             client2PeerConnectionService.setSdpOffer(msg.getSClientId(), content.getString("sdp"));
         }else if(RTCSdpType.ANSWER.name().equalsIgnoreCase(sdpType)){
+//            if(msg.getTClientId().equals("1012")){
+//                return;
+//            }
             client2PeerConnectionService.setSdpAnswer(msg.getSClientId(), msg.getTClientId(), content.getString("sdp"));
         }
     }
@@ -61,7 +65,7 @@ public class DemoParseContextImpl implements ParseContextService {
      *      "tClientId": "xxx",
      *      "content":{"type": "1", "iceContext":"xxxx"}
      * }
-     */
+     **/
     @Override
     public void parseCandidate(WSMessage msg) {
         JSONObject content = JSONObject.parseObject(msg.getContent());
@@ -171,5 +175,24 @@ public class DemoParseContextImpl implements ParseContextService {
     @Override
     public void recordStream(WSMessage wsMessage) {
 
+    }
+
+    @Override
+    public void playVideo(WSMessage wsMessage) {
+        client2PeerConnectionService.PlayVideo("");
+    }
+
+    @Override
+    public void dispatch(WSMessage wsMessage) {
+
+        //wsMessage.getSClientId(), wsMessage.getTClientId();
+    }
+
+    @Override
+    public void sipCall(WSMessage wsMessage, String singleServerId) {
+        JSONObject content = JSONObject.parseObject(wsMessage.getContent());
+        String srcClient = wsMessage.getSClientId();
+        String toClient = wsMessage.getTClientId();
+        client2PeerConnectionService.parseSip(srcClient, toClient, "1042", "1012");
     }
 }

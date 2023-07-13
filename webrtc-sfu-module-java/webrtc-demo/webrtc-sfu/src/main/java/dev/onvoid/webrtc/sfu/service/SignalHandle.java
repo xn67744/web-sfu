@@ -59,6 +59,9 @@ public class SignalHandle {
                 case getReciveLocalClientIds: parseContextService.getReciveLocalClientIds(wsMessage); break;
                 case definition: parseContextService.definition(wsMessage); break;
                 case recordStream: parseContextService.recordStream(wsMessage); break;
+                case playVideo: parseContextService.playVideo(wsMessage); break;
+                case dispatch: parseContextService.dispatch(wsMessage); break;
+                case sipCall: parseContextService.sipCall(wsMessage, singleServerId); break;
                 default:
                     break;
             }

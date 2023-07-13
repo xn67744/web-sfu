@@ -8,5 +8,6 @@
     <file url="file://$PROJECT_DIR$/webrtc-demo/webrtc-demo-javafx" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/webrtc-demo/webrtc-sfu" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/webrtc-jni" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/webrtc-sip-gateway" charset="UTF-8" />
   </component>
 </project>

@@ -2,17 +2,23 @@ package dev.onvoid.webrtc.sfu.service;
 
 import com.google.common.collect.Lists;
 import dev.onvoid.webrtc.*;
+import dev.onvoid.webrtc.demo.config.Configuration;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
+import dev.onvoid.webrtc.media.video.VideoTrack;
+import dev.onvoid.webrtc.media.video.file.FileVideoSource;
+import dev.onvoid.webrtc.sfu.WebrtcSfuApplication;
 import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.net.EndPointClient;
 import dev.onvoid.webrtc.sfu.net.NewPeerConnectionClient;
+import dev.onvoid.webrtc.sfu.utils.MP4TrackSender;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
-import dev.onvoid.webrtc.demo.config.Configuration;
+import sipserver.com.core.sip.parameter.param.RCConnection;
 
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.Executors;
 
@@ -46,8 +52,8 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
     public void parseCandidate(String sClientId, String tClientId, RTCIceCandidate candidate, int type) {
         if(type == NewContact.PeerConnectionDirect.RECIVE.getType()) {
             EndPointClient client = signalHandle.getClientById(sClientId);
-            client.getRecivePeerConnection().addIceCandidate(candidate);
-        }else if(type == NewContact.PeerConnectionDirect.SEND.getType()){
+            client.getRecivePeerConnection(). addIceCandidate(candidate);
+        } else if(type == NewContact.PeerConnectionDirect.SEND.getType()){
             NewPeerConnectionClient peerConnectionClient = signalHandle.getSendPeerConnectionClient(sClientId, tClientId);
             if(null != peerConnectionClient){
                 peerConnectionClient.removeAllIceCandidates();
@@ -104,13 +110,13 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
 
     @Override
     public void pushStream(String sUserId, List<String> tUserIds) {
-        if(CollectionUtils.isEmpty(tUserIds)) {
+        if(!CollectionUtils.isEmpty(tUserIds)) {
             EndPointClient sClient = signalHandle.getClientById(sUserId);
             List<EndPointClient> tClients = signalHandle.getClientByIds(tUserIds);
             for (EndPointClient client : tClients) {
                 for(NewPeerConnectionClient spc : client.getSendPeerConnection()){
                     if(sClient.getClientId().equals(spc.getNewContact().getSrcClientId())){
-                        peerConnectionTransaction(client.getRecivePeerConnection(), spc);
+                        peerConnectionTransaction(sClient.getRecivePeerConnection(), spc);
                     }
                 }
             }
@@ -135,6 +141,7 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
             }
         }
     }
+
 
     @Override
     public void closeTrack(String sClientId, String tClientId, String type){
@@ -169,7 +176,7 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
         for(RTCRtpReceiver source : sources){
             String trackId = sendPeerConnectionClient.getNewContact().getSrcClientId()  + "@" +  source.getTrack().getId();
             if(source.getTrack().isEnabled() && !sendTrackIds.contains(trackId)){
-                log.debug("======>" + source.getTrack().getId() + ";" + source.getTrack().getState() + ";" + source.getTrack().getKind() + ";" + source.getTrack().isEnabled());
+                log.debug("======>" + source.getTrack ().getId() + ";" + source.getTrack().getState() + ";" + source.getTrack().getKind() + ";" + source.getTrack().isEnabled());
                 recPeerConnectionClient.getRTCPeerConnection().addTrack(source.getTrack(), List.of(trackId));
             }
         }
@@ -178,12 +185,13 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
             MediaStreamTrack track = transceiver.getSender().getTrack();
             log.debug("====>RTCRtpTransceiver sendtrack:" + track.getId()+";"+ track.getState()+";"+ track.getKind());
             if (null != track) {
-                transceiver.setDirection(RTCRtpTransceiverDirection.SEND_RECV);
+                transceiver.setDirection(RTCRtpTransceiverDirection.SEND_ONLY);
                 //break;
             }
         }
         //重新建立sdp
         recPeerConnectionClient.initCall();
+
     }
 
 
@@ -281,10 +289,64 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
             }
             peerConnectionClient.createOffer();
             //端放入到缓存
+            if(!StringUtils.isEmpty(singleServerId) && CollectionUtils.isEmpty(signalHandle.endPointClients.get(singleServerId))) {//这个判断是针对于非websocket请求,如与智翎设备对接
+                //Set<EndPointClient> clients = Optional.ofNullable().orElse(new HashSet<>());
+                Set<EndPointClient> tClients = new HashSet<>();
+                tClients.add(tClient);
+                SignalHandle.endPointClients.put(singleServerId, tClients);
+            }
+        }
+    }
+
+
+
+    @Override
+    public void createNoOfferPeerConnectionClient(String sClientId, String tClientId, NewContact.PeerConnectionDirect type, String singleServerId) {
+        if (NewContact.PeerConnectionDirect.RECIVE.equals(type)) {
+            EndPointClient sClient = signalHandle.getClientById(sClientId);
+            if (null == sClient) {
+                sClient = new EndPointClient();
+                sClient.setClientId(sClientId);
+            }
+            if (null == sClient.getRecivePeerConnection()) {
+                sClient.setRecivePeerConnection(new NewPeerConnectionClient(new Configuration(),
+                        new NewContact().setSrcClientId(sClientId).setType(NewContact.PeerConnectionDirect.RECIVE.getType()),
+                        signalHandle,
+                        Executors.newSingleThreadExecutor()));
+            }
+            //端放入到缓存
             if(!StringUtils.isEmpty(singleServerId)) {//这个判断是针对于非websocket请求,如与智翎设备对接
                 Set<EndPointClient> clients = Optional.ofNullable(signalHandle.endPointClients.get(singleServerId)).orElse(new HashSet<>());
-                clients.add(tClient);
+                clients.add(sClient);
                 SignalHandle.endPointClients.put(singleServerId, clients);
+            }
+        } else if (NewContact.PeerConnectionDirect.SEND.equals(type)) {
+            EndPointClient tClient = signalHandle.getClientById(tClientId);
+            if (null == tClient) {
+                tClient = new EndPointClient();
+                tClient.setClientId(tClientId);
+            }
+            NewPeerConnectionClient peerConnectionClient = null;
+            if(!StringUtils.isEmpty(sClientId)) {
+                peerConnectionClient = signalHandle.getSendPeerConnectionClient(sClientId, tClientId);
+            }
+            if (null == peerConnectionClient) {
+                peerConnectionClient = new NewPeerConnectionClient(new Configuration(),
+                        new NewContact().setSrcClientId(sClientId).setToClientId(tClientId).setType(NewContact.PeerConnectionDirect.SEND.getType()),
+                        signalHandle,
+                        Executors.newSingleThreadExecutor());
+                if(!CollectionUtils.isEmpty(tClient.getSendPeerConnection())){
+                    tClient.getSendPeerConnection().add(peerConnectionClient);
+                } else {
+                    tClient.setSendPeerConnection(Lists.newArrayList(peerConnectionClient));
+                }
+            }
+            //端放入到缓存
+            if(!StringUtils.isEmpty(singleServerId) && CollectionUtils.isEmpty(signalHandle.endPointClients.get(singleServerId))) {//这个判断是针对于非websocket请求,如与智翎设备对接
+                //Set<EndPointClient> clients = Optional.ofNullable().orElse(new HashSet<>());
+                Set<EndPointClient> tClients = new HashSet<>();
+                tClients.add(tClient);
+                SignalHandle.endPointClients.put(singleServerId, tClients);
             }
         }
     }
@@ -348,5 +410,67 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
         }
     }
 
+    @Override
+    public void PlayVideo(String toC) {
+        Collection<Set<EndPointClient>> clients = SignalHandle.endPointClients.values();
+        List<VideoTrack> senders = new ArrayList<VideoTrack>();
+        if(!CollectionUtils.isEmpty(clients)){
+            for(Set<EndPointClient> groupClient : clients){
+                if(!CollectionUtils.isEmpty(groupClient)) {
+                    for (EndPointClient client : groupClient) {
+                        for(NewPeerConnectionClient pc : client.getSendPeerConnection()){
+                            if(pc.getNewContact().getSrcClientId().equals("000")){
+                                VideoTrack videoTrack = null;
+                                for(RTCRtpSender rTCRtpSender : pc.getRTCPeerConnection().getSenders()){
+                                    if(rTCRtpSender.getTrack().getKind().equals("video")){
+                                        videoTrack = (VideoTrack) rTCRtpSender.getTrack();
+                                    }
+                                }
+                                if(null == videoTrack){
+                                    // 创建并添加一个新的 VideoTrack
+                                    String videoTrackId = client.getClientId()+"@"+pc.getNewContact().getSrcClientId()+"-"+pc.getNewContact().getToClientId()+"-"+new Date().getTime();
+                                    PeerConnectionFactory factory = pc.getPeerConnectionFactory();
+                                    FileVideoSource fileVideoSource = new FileVideoSource();
+                                    senders.add(factory.createVideoTrack(videoTrackId, fileVideoSource));
+                                }
 
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if(!CollectionUtils.isEmpty(senders)){
+            MP4TrackSender sender = new MP4TrackSender("C:\\Users\\xn\\Desktop\\car.mp4", senders);
+            try {
+                sender.start();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    @Override
+    public void parseSip(String sClientId, String tClientId, String sipNo, String singleServerId) {
+        /**
+         * 1、获取前端的sdp，创建sip端的发送PC
+         * 2、发起invite邀请
+         * 3、处理sip信令，监听sdp内容
+         * 4、创建sip端的接收PC将sdp设置到接收PC中
+         * 5、创建前端的发送PC,将sip端的接收PC推送给前端的发送PC
+         */
+        WebrtcSfuApplication.configuration.put(RCConnection.ParameterKeys.CONNECTION_PEER, tClientId);
+        createNoOfferPeerConnectionClient(sClientId, tClientId, NewContact.PeerConnectionDirect.SEND, singleServerId);
+//        try {
+//            Thread.sleep(1000);
+//        } catch (InterruptedException e) {
+//            e.printStackTrace();
+//        }
+        pushStream(sClientId, Lists.newArrayList(tClientId));
+        String sdp = (String)WebrtcSfuApplication.configuration.get("sdp");
+        WebrtcSfuApplication.configuration.put("sdp", sdp.replace("0.0.0.0","10.168.7.39"));
+        //NewPeerConnectionClient sclient = signalHandle.getSendPeerConnectionClient(sClientId, tClientId);
+        WebrtcSfuApplication.testJainSipClient.call(Long.toString(System.currentTimeMillis()), WebrtcSfuApplication.configuration, new MyJainSipCallListener(this));
+
+    }
 }

@@ -84,16 +84,16 @@ public final class VideoBufferConverter {
 		
 		i420.release();
 	}
-	
-	private native static void I420toByteArray(
+
+	public native static void I420toByteArray(
 			ByteBuffer srcY, int srcStrideY,
 			ByteBuffer srcU, int srcStrideU,
 			ByteBuffer srcV, int srcStrideV,
 			byte[] dst,
 			int width, int height,
 			int fourCC) throws Exception;
-	
-	private native static void I420toDirectBuffer(
+
+	public native static void I420toDirectBuffer(
 			ByteBuffer srcY, int srcStrideY,
 			ByteBuffer srcU, int srcStrideU,
 			ByteBuffer srcV, int srcStrideV,

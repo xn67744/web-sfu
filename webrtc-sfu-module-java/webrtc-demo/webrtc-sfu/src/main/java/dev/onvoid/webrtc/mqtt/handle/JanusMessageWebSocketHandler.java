@@ -359,7 +359,7 @@ public class JanusMessageWebSocketHandler extends TextWebSocketHandler {
                             e.printStackTrace();
                         }
                     }, 0, 10, TimeUnit.SECONDS);
-                    System.out.println("启动 push 的线程");
+                    log.info("启动 push 的线程");
                 }
             }
         }catch (Exception e){

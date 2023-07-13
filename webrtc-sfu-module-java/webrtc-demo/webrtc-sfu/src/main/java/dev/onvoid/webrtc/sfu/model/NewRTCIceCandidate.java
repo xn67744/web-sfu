@@ -27,8 +27,7 @@ public class NewRTCIceCandidate extends RTCIceCandidate {
         candidate = sdp;
     }
 
-    public NewRTCIceCandidate(String sdpMid, int sdpMLineIndex, String sdp,
-                              String serverUrl) {
+    public NewRTCIceCandidate(String sdpMid, int sdpMLineIndex, String sdp, String serverUrl) {
         super(sdpMid, sdpMLineIndex, sdp, serverUrl);
         candidate = sdp;
     }

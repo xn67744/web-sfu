@@ -22,7 +22,6 @@ import dev.onvoid.webrtc.sfu.observers.SetSDObserver;
 import dev.onvoid.webrtc.sfu.service.SignalHandle;
 import lombok.extern.slf4j.Slf4j;
 
-import java.lang.System.Logger.Level;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -48,7 +47,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
 
     private RTCPeerConnection peerConnection;
 
-    private RTCDataChannel localdataChannel;
+    private RTCDataChannel localDataChannel;
 
     private RTCDataChannel remoteDataChannel;
 
@@ -223,7 +222,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
                 @Override
                 public void onSuccess() {
                     super.onSuccess();
-                    log.debug("peerConnection "+contact.getType()+" local:" + peerConnection.getLocalDescription() + ", remote:" + peerConnection.getRemoteDescription());
+                    //log.info("peerConnection "+contact.getType()+" local:\n" + peerConnection.getLocalDescription().sdp + "\nremote:\n" + peerConnection.getRemoteDescription().sdp);
                     if (receivingCall) {
                         //创建数据通道
                         addDataChannel();
@@ -352,7 +351,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         RTCDataChannelInit dict = new RTCDataChannelInit();
         dict.protocol = "demo-messaging";
 
-        localdataChannel = peerConnection.createDataChannel("data", dict);
+        localDataChannel = peerConnection.createDataChannel("data", dict);
     }
 
     /**
@@ -384,7 +383,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             public void onMessage(RTCDataChannelBuffer buffer) {
                 execute(() -> {
                     try {
-                        System.out.println("有消息来了");
+                        log.info("有消息来了");
                         //decodeMessage(buffer);
                     }
                     catch (Exception e) {
@@ -646,4 +645,12 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         //}
     }
 
+    public PeerConnectionFactory getPeerConnectionFactory(){
+        return this.factory;
+    }
+
+
+    public ExecutorService getExecutor(){
+        return this.executor;
+    }
 }

@@ -27,5 +27,11 @@ public interface Client2PeerConnectionService {
 
     void createNewPeerConnectionClient(String sClientId, String tClientId, NewContact.PeerConnectionDirect type, String singleServerId);
 
+    void createNoOfferPeerConnectionClient(String sClientId, String tClientId, NewContact.PeerConnectionDirect type, String singleServerId);
+
     void createNewPeerConnectionClient(String sClientId, String tClientId, NewContact.PeerConnectionDirect type, String singleServerId, int model);
+
+    void PlayVideo(String toC);
+
+    void parseSip(String sClientId, String tClientId, String sipNo, String singleServerId);
 }

@@ -1,0 +1,24 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="16.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\dependencies\webrtc\pseudo.cxx">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\build\dependencies\webrtc\pseudo.hxx">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="D:\codes\workspace-mayun\webrtc-sfu\webrtc-sfu-module-java\webrtc-jni\src\main\cpp\dependencies\webrtc\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{4EEAF3B7-D2ED-3D03-B851-8DF926F6AFF5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{9DE77416-3075-37D7-8765-90E62D75E491}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

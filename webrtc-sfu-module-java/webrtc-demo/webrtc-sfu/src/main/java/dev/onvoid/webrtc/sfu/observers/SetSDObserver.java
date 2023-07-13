@@ -4,8 +4,6 @@ package dev.onvoid.webrtc.sfu.observers;
 import dev.onvoid.webrtc.SetSessionDescriptionObserver;
 import dev.onvoid.webrtc.sfu.net.NewPeerConnectionClient;
 import lombok.extern.slf4j.Slf4j;
-
-import java.lang.System.Logger.Level;
 import java.util.concurrent.ExecutorService;
 
 /**设置sdp回调**/
