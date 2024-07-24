@@ -13,8 +13,8 @@
 
 	<properties>
 		<webrtc.branch>branch-heads/4692</webrtc.branch>
-		<webrtc.src.dir>E:\webrtc\</webrtc.src.dir>
-		<webrtc.install.dir>E:\webrtc\build</webrtc.install.dir>
+		<webrtc.src.dir>E:\webrtc\src</webrtc.src.dir>
+		<webrtc.install.dir>E:\webrtc\src\build</webrtc.install.dir>
 		<cmake.build.type>Release</cmake.build.type>
 		<argLine>-Dfile.encoding=UTF-8</argLine>
 	</properties>

@@ -19,7 +19,8 @@
 
 #include "JavaClass.h"
 #include "JavaRef.h"
-
+#include "api/CustomRtpReceiver.h"
+#include "api/CustomFrameTransformer.h"
 #include "api/peer_connection_interface.h"
 
 #include <jni.h>
@@ -30,9 +31,11 @@ namespace jni
 	class PeerConnectionObserver : public webrtc::PeerConnectionObserver
 	{
 		public:
-			PeerConnectionObserver(JNIEnv * env, const JavaGlobalRef<jobject> & observer);
+			PeerConnectionObserver(JNIEnv* env, const JavaGlobalRef<jobject>& observer);
 			virtual ~PeerConnectionObserver() = default;
 
+			void setCustomFrameTransformer(rtc::scoped_refptr<CustomFrameTransformer> transformer);
+			rtc::scoped_refptr<CustomFrameTransformer> getCustomFrameTransformer();
 			// PeerConnectionObserver implementation.
 			void OnConnectionChange(webrtc::PeerConnectionInterface::PeerConnectionState state) override;
 			void OnSignalingChange(webrtc::PeerConnectionInterface::SignalingState state) override;
@@ -71,8 +74,9 @@ namespace jni
 			};
 
 		private:
+			JavaVM* jvm;
 			JavaGlobalRef<jobject> observer;
-
+			rtc::scoped_refptr<CustomFrameTransformer> custom_transformer;
 			const std::shared_ptr<JavaPeerConnectionObserverClass> javaClass;
 	};
 }

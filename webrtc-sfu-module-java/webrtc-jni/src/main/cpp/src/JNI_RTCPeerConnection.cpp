@@ -37,7 +37,7 @@
 #include "JavaRuntimeException.h"
 #include "JavaString.h"
 #include "JavaUtils.h"
-
+#include "iostream" // 添加这个头文件用于输出日志
 #include "api/peer_connection_interface.h"
 #include "api/rtp_receiver_interface.h"
 #include "api/rtp_sender_interface.h"
@@ -384,6 +384,7 @@ JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_RTCPeerConnection_setLocalDescript
 JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_RTCPeerConnection_setRemoteDescription
 (JNIEnv * env, jobject caller, jobject jSessionDesc, jobject jobserver)
 {
+    std::cout << "WEBRTC JNI setRemoteDescription ===>" << std::endl;
 	if (jSessionDesc == nullptr) {
 		env->Throw(jni::JavaNullPointerException(env, "RTCSessionDescription must not be null"));
 		return;

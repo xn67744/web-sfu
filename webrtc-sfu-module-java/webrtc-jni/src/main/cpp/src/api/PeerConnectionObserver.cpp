@@ -18,6 +18,7 @@
 #include "api/RTCIceCandidate.h"
 #include "api/RTCPeerConnectionIceErrorEvent.h"
 #include "api/WebRTCUtils.h"
+#include "api/CustomFrameTransformer.h"
 #include "Exception.h"
 #include "JavaArray.h"
 #include "JavaClasses.h"
@@ -29,10 +30,19 @@
 
 namespace jni
 {
-	PeerConnectionObserver::PeerConnectionObserver(JNIEnv * env, const JavaGlobalRef<jobject> & observer) :
+
+	PeerConnectionObserver::PeerConnectionObserver(JNIEnv* env, const JavaGlobalRef<jobject>& observer) :
 		observer(observer),
 		javaClass(JavaClasses::get<JavaPeerConnectionObserverClass>(env))
 	{
+	}
+
+	void PeerConnectionObserver::setCustomFrameTransformer(rtc::scoped_refptr<CustomFrameTransformer> transformer) {
+		custom_transformer = std::move(transformer);
+	}
+
+	rtc::scoped_refptr<CustomFrameTransformer> PeerConnectionObserver::getCustomFrameTransformer() {
+		return custom_transformer;
 	}
 
 	void PeerConnectionObserver::OnConnectionChange(webrtc::PeerConnectionInterface::PeerConnectionState state)
@@ -57,9 +67,15 @@ namespace jni
 	{
 		JNIEnv * env = AttachCurrentThread();
 
+        /****** 增加rtp数据获取功能 ******/
+		auto receiver = transceiver->receiver();
+		receiver->SetDepacketizerToDecoderFrameTransformer(custom_transformer.get());
+        /****** 增加rtp数据获取功能 end ******/
+
 		auto jTransceiver = JavaFactories::create(env, transceiver.get());
 
 		env->CallVoidMethod(observer, javaClass->onTrack, jTransceiver.get());
+
 	}
 
 	void PeerConnectionObserver::OnAddTrack(rtc::scoped_refptr<webrtc::RtpReceiverInterface> receiver, const std::vector<rtc::scoped_refptr<webrtc::MediaStreamInterface>> & streams)
