@@ -14,6 +14,7 @@ import javax.annotation.Resource;
 import javax.websocket.*;
 import javax.websocket.server.PathParam;
 import javax.websocket.server.ServerEndpoint;
+import java.nio.ByteBuffer;
 import java.util.Map;
 
 
@@ -91,7 +92,16 @@ public class WebSocket {
                 e.printStackTrace();
             }
         }
-        log.debug("【websocket消息】收到客户端消息:"+message);
+        //System.out.print("【websocket消息】收到客户端消息:"+message);
+    }
+
+    @OnMessage
+    public void onBinaryMessage(ByteBuffer message, boolean last, Session session) {
+        log.info("【websocket消息】收到二进制消息，大小: {} 字节", message.remaining());
+
+        // 示例：如果 frame 数据是直接传输的 PCM 数据
+        byte[] audioData = new byte[message.remaining()];
+        message.get(audioData);
     }
 
     /**

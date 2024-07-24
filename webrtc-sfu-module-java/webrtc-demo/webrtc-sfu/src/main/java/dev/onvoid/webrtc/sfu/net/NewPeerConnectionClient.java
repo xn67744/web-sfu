@@ -6,6 +6,7 @@ import com.google.common.collect.Lists;
 import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.demo.config.Configuration;
 import dev.onvoid.webrtc.demo.config.VideoConfiguration;
+import dev.onvoid.webrtc.media.CustomFrameTransformer;
 import dev.onvoid.webrtc.media.MediaStream;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
 import dev.onvoid.webrtc.media.audio.AudioOptions;
@@ -63,6 +64,8 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
 
     private SignalHandle signalHandle;
 
+    private CustomFrameTransformer frameTransformer;
+
     public NewPeerConnectionClient(Configuration config,
                                    NewContact contact,
                                    SignalHandle signalHandle,
@@ -73,9 +76,12 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         this.executor = executor;
         this.queuedRemoteCandidates = new ArrayList<>();
         this.signalHandle = signalHandle;
+        if(null == frameTransformer){
+            frameTransformer = new CustomFrameTransformer();
+        }
         executeAndWait(() -> {
             factory = new PeerConnectionFactory();
-            peerConnection = factory.createPeerConnection(config.getRTCConfig(), this);
+            peerConnection = factory.createPeerConnection(config.getRTCConfig(), this, frameTransformer);
             //factory.createPeerConnection()
         });
     }
@@ -652,5 +658,15 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
 
     public ExecutorService getExecutor(){
         return this.executor;
+    }
+
+    @Override
+    public CustomFrameTransformer getFrameTransformer() {
+        return this.frameTransformer;
+    }
+
+    @Override
+    public void setFrameTransformer(CustomFrameTransformer frameTransformer) {
+        this.frameTransformer = frameTransformer;
     }
 }

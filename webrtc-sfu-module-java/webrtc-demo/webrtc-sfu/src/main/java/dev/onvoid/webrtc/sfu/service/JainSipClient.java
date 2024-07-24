@@ -30,13 +30,13 @@ public class JainSipClient {
 
     private Dialog dialog;
 
-    public String ip = "10.168.7.229";
+    public static String ip = "10.168.7.229";
 
     public static String FSIP = "10.168.4.231";
 
-    public int port = 5061;
+    public static int port = 5061;
 
-    public static int FSPORT = 5060;
+    public static int FSPORT = 55060;
 
     public String uname="Tom";
 
@@ -64,7 +64,7 @@ public class JainSipClient {
             addressFactory = sipFactory.createAddressFactory();
             messageFactory = sipFactory.createMessageFactory();
 
-            ListeningPoint listeningpoint_udp =sipStack.createListeningPoint(port, "udp");
+            ListeningPoint listeningpoint_udp = sipStack.createListeningPoint(port, "udp");
 //			ListeningPoint listeningponit_tcp =sipStack.createListeningPoint(port, "tcp");
 
             sipProvider = sipStack.createSipProvider(listeningpoint_udp);
@@ -77,12 +77,12 @@ public class JainSipClient {
                 | InvalidArgumentException | TooManyListenersException e) {
             e.printStackTrace();
         }
-
     }
+
     public void sendMessage(String fromUserName,String fromIpPort,String toUserName,String toIpPort,String message){
         try {
             //requestURI
-            SipURI requestSipURI = addressFactory.createSipURI("","10.168.7.39:5060");
+            SipURI requestSipURI = addressFactory.createSipURI("",ip+FSPORT);
             requestSipURI.setTransportParam("udp");
             //from
             SipURI fromSipURI = addressFactory.createSipURI(fromUserName, fromIpPort);
@@ -107,7 +107,7 @@ public class JainSipClient {
             //contact
             SipURI contactURI = addressFactory.createSipURI(fromUserName, fromIpPort);
             contactURI.setPort(port);
-            Address  contactAddress = addressFactory.createAddress(contactURI);
+            Address contactAddress = addressFactory.createAddress(contactURI);
             contactAddress.setDisplayName(uname);
             ContactHeader contactHeader = headerFactory.createContactHeader(contactAddress);
             request.addHeader(contactHeader);
@@ -118,7 +118,7 @@ public class JainSipClient {
 //			ContentTypeHeader contentTypeHeader = headerFactory.createContentTypeHeader("text","plain");
 //			request.setContent(message,contentTypeHeader);
 
-            System.out.println(request);
+//            System.out.println(request);
             sipProvider.sendRequest(request);
 //			//
 //			ClientTransaction trans = sipProvider.getNewClientTransaction(request);
@@ -184,26 +184,23 @@ class ClientListener implements SipListener{
         if(null != wwwHeader) {
             String realm = wwwHeader.getRealm();
             String nonce = wwwHeader.getNonce();
-            //String A1 = MD5Util.MD5("Tom:"+realm+":12345678");
-            //String A2 = MD5Util.MD5("REGISTER:sip:servername@10.168.7.39:5060");
-            //String resStr = MD5Util.MD5(A1+":"+nonce+":"+A2);
 
             try {
                 //requestURI
                 SipURI requestSipURI = addressFactory.createSipURI("gov.nist", JainSipClient.FSIP+":"+JainSipClient.FSPORT);
                 requestSipURI.setTransportParam("udp");
                 //from
-                SipURI fromSipURI = addressFactory.createSipURI("Tom", "10.168.7.39:5061");
+                SipURI fromSipURI = addressFactory.createSipURI("Tom", JainSipClient.FSIP+":"+JainSipClient.port);
                 Address fromAddress = addressFactory.createAddress(fromSipURI);
                 fromAddress.setDisplayName("a");
                 FromHeader fromHeader = headerFactory.createFromHeader(fromAddress,"mytag2");
                 //to
-                SipURI toSipURI = addressFactory.createSipURI("Tom", "10.168.7.39:5061");
+                SipURI toSipURI = addressFactory.createSipURI("JAMES", JainSipClient.FSIP+":"+JainSipClient.port);
                 Address toAddress = addressFactory.createAddress(toSipURI);
                 toAddress.setDisplayName("b");
                 ToHeader toHeader = headerFactory.createToHeader(toAddress,null);
                 //via
-                ViaHeader viaHeader = headerFactory.createViaHeader("10.168.7.39", 5061, "udp", "branchingbranching");
+                ViaHeader viaHeader = headerFactory.createViaHeader(JainSipClient.ip, JainSipClient.port, "udp", "branchingbranching");
                 List<ViaHeader> viaHeaderList = new ArrayList<>();
                 viaHeaderList.add(viaHeader);
                 //callid,cseq,maxforwards
@@ -213,11 +210,11 @@ class ClientListener implements SipListener{
                 //
                 Request request = messageFactory.createRequest(requestSipURI, Request.REGISTER, callIdHeader, cSeqHeader, fromHeader, toHeader, viaHeaderList, maxForwardsHeader);
                 //contant
-                SipURI contantURI = addressFactory.createSipURI("Tom", "10.168.7.39:5061");
-                contantURI.setPort(5061);
-                Address  contantAddress = addressFactory.createAddress(contantURI);
-                contantAddress.setDisplayName("abc");
-                ContactHeader contactHeader = headerFactory.createContactHeader(contantAddress);
+                SipURI contactURI = addressFactory.createSipURI("Tom", JainSipClient.ip+":"+JainSipClient.port);
+                contactURI.setPort(JainSipClient.port);
+                Address contactAddress = addressFactory.createAddress(contactURI);
+                contactAddress.setDisplayName("abc");
+                ContactHeader contactHeader = headerFactory.createContactHeader(contactAddress);
                 request.addHeader(contactHeader);
                 //expires
                 ExpiresHeader expiresHeader = headerFactory.createExpiresHeader(3600);

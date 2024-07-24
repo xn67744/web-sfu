@@ -62,7 +62,7 @@
 
 	<modules>
 		<module>webrtc-jni</module>
-		<module>webrtc</module>
+		<module>webrtc-java</module>
 		<module>webrtc-demo</module>
 		<module>webrtc-sip-gateway</module>
 	</modules>

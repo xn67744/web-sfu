@@ -45,7 +45,7 @@ public class MyJainSipCallListener implements JainSipCallListener {
 //            } catch (InterruptedException e) {
 //                e.printStackTrace();
 //            }
-//
+
             if(null != sdpIce.getCandidateList()) {
                 for (RTCIceCandidate rtcIceCandidate : sdpIce.getCandidateList()) {
                     client2PeerConnectionService.parseCandidate("1", "1012", rtcIceCandidate, NewContact.PeerConnectionDirect.RECIVE.getType());

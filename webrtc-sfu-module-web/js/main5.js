@@ -44,6 +44,11 @@ let maxVideoId = 2;
 const servers = null;
 let ws;
 
+let coder = ['G722','PCMU','PCMA','VP8','VP9','H264'];
+
+let audioCoderNumber = [9,0,8]
+let videoCoderNumber = [96,97,102,103,104,105,106,107,108,109,127,125,39,40,112,113,98,99,100,101];
+
 
 // Define and add behavior to buttons.
 
@@ -63,6 +68,8 @@ const closeAudioButton = document.getElementById('closeAudioButton');
 const definitionButton = document.getElementById('definitionButton');
 const recordstreamButton = document.getElementById('recordstream');
 const shareVideoButton = document.getElementById('shareVideo');
+const playVideoButton = document.getElementById('playVideo');
+const sipCallButton = document.getElementById('sipCallButton');
 
 
 // Add click event handlers for buttons.
@@ -81,6 +88,8 @@ closeAudioButton.addEventListener('click', closeAudio);
 definitionButton.addEventListener('click', adjustDefinition);
 recordstreamButton.addEventListener('click', recordstream);
 shareVideoButton.addEventListener('click', shareVideo);
+playVideoButton.addEventListener('click', playVideo);
+sipCallButton.addEventListener('click', sipCall);
 
 
 function wsConnection(){
@@ -167,13 +176,13 @@ function callAction() {
 }
 
 function createRecive(){
-  let reciverId = document.getElementById("reciverId").value;
-	ws.send(JSON.stringify(new msg(1, 'create', reciverId, clientId)));
+    let reciverId = document.getElementById("reciverId").value;
+    ws.send(JSON.stringify(new msg(1, 'create', reciverId, clientId)));
 }
 
 function pushStream(){
 	let ids = document.getElementById("videoNO").value;
-  let content = {to: ids.split(";")};
+	let content = {to: ids.split(";")};
 	ws.send(JSON.stringify(new msg(content, 'push', clientId)));
 }
 
@@ -199,31 +208,31 @@ function closeStream(){
 
 function openVideo(){
 	let ids = document.getElementById("videoNO").value;
-  let clientId = document.getElementById("clientId").value;
+    let clientId = document.getElementById("clientId").value;
 	ws.send(JSON.stringify(new msg('','openVideo', ids, clientId)));
 }
 
 function closeVideo(){
 	let ids = document.getElementById("videoNO").value;
-  let clientId = document.getElementById("clientId").value;
+    let clientId = document.getElementById("clientId").value;
 	ws.send(JSON.stringify(new msg('','closeVideo', ids, clientId)));
 }
 
 function openAudio(){
 	let ids = document.getElementById("videoNO").value;
-  let clientId = document.getElementById("clientId").value;
+    let clientId = document.getElementById("clientId").value;
 	ws.send(JSON.stringify(new msg('','openAudio', ids, clientId)));
 }
 
 function closeAudio(){
 	let ids = document.getElementById("videoNO").value;
-  let clientId = document.getElementById("clientId").value;
+    let clientId = document.getElementById("clientId").value;
 	ws.send(JSON.stringify(new msg('','closeAudio', ids, clientId)));
 }
 
 function adjustDefinition(){
-  let ids = document.getElementById("videoNO").value;
-  let definitionValue = document.getElementById("definitionValue").value;
+	let ids = document.getElementById("videoNO").value;
+	let definitionValue = document.getElementById("definitionValue").value;
 	ws.send(JSON.stringify(new msg(definitionValue,'definition', ids, ids)));
 }
 
@@ -233,8 +242,12 @@ function recordstream(){
 }
 
 function shareVideo(){
-  let filevideo = document.getElementById('videoFile');
-  localStream = filevideo.captureStream(0);
+	let filevideo = document.getElementById('videoFile');
+	localStream = filevideo.captureStream(0);
+}
+
+function playVideo(){
+	ws.send(JSON.stringify(new msg('','playVideo', '', '')));
 }
 
 function msg(content, type, sClientId, tClientId){
@@ -390,6 +403,7 @@ function setRemoteDescriptionSuccess(peerConnection) {
 
 // Logs offer creation and sets peer connection session descriptions.
 function createdOffer(description) {
+  description.sdp = setSdp(description.sdp);
   trace(`Offer from localPeerConnection===>\n${description.sdp}`);
   trace('localPeerConnection setLocalDescription start.');
   ws.send(JSON.stringify(new msg(2, 'create', clientId, '')));
@@ -399,6 +413,62 @@ function createdOffer(description) {
 	    ws.send(JSON.stringify(new msg(description, 'sdp', clientId, '')));
     }).catch(setSessionDescriptionError);
 
+}
+
+function setSdp(description){
+	let sdpLines = description.split('\r\n');
+	let audio = false;
+	let video = false;
+	//let codernum = null;
+    // 过滤掉不想要的编解码器
+    sdpLines = sdpLines.filter(line => {
+        // 如果 line 描述了一个你不想要的编解码器，返回 false
+        // 否则，返回 true
+		if(line.indexOf('m=audio') > -1){
+			audio = true;
+		}
+		if(line.indexOf('m=video') > -1){
+			video = true;
+			audio = false;
+		}
+		if(line.indexOf('a=rtpmap') > -1 || line.indexOf('a=fmtp') > -1 || line.indexOf('a=rtcp-fb') >-1){
+			if(audio){
+				for(let i=0; i<audioCoderNumber.length; i++){
+					if(line.indexOf('a=rtpmap:'+audioCoderNumber[i]) > -1
+					|| line.indexOf('a=fmtp:'+audioCoderNumber[i]) > -1 
+					|| line.indexOf('a=rtcp-fb:'+audioCoderNumber[i]) >-1){
+						return true;
+					}
+				}
+			}
+			if(video){
+				for(let i=0; i<videoCoderNumber.length; i++){
+					if(line.indexOf('a=rtpmap:'+videoCoderNumber[i]) > -1
+					|| line.indexOf('a=fmtp:'+videoCoderNumber[i]) > -1 
+					|| line.indexOf('a=rtcp-fb:'+videoCoderNumber[i]) >-1){
+						return true;
+					}
+				}
+			}
+		}else{
+			return true;
+		}
+		return false;
+		
+    });
+	
+	let result = sdpLines.map(line => {
+		if(line.indexOf('m=audio') > -1){
+			return 'm=audio 9 UDP/TLS/RTP/SAVPF ' + audioCoderNumber.join(' ')
+		}
+		if(line.indexOf('m=video') > -1){
+			return 'm=video 9 UDP/TLS/RTP/SAVPF ' + videoCoderNumber.join(' ')
+		}
+		return line;
+	})
+
+    // 用过滤后的行重新构造 sdp
+    return result.join('\r\n');
 }
 
 function getVideo(){
@@ -480,7 +550,7 @@ function setSdp2Remote(type, remoteSdpText, videoId){
       });
       remotePeerConnectionMap.set(videoId, remotePeerConnection);
     }
-    remoteSessionDescription.type = 'offer';
+	  remoteSessionDescription.type = 'offer';
 	  remoteSessionDescription.sdp = remoteSdpText;
 	  remotePeerConnection.setRemoteDescription(remoteSessionDescription).then(() => {
       setRemoteDescriptionSuccess(remotePeerConnection);
@@ -510,7 +580,7 @@ function createVideo(videoId){
 
 function setIce2Remote(iceText, videoId, pctype){
     if(iceText.length == 0){
-    iceText = document.getElementById("iceText").value;
+		iceText = document.getElementById("iceText").value;
     }
     if (iceText) {
       const newIceCandidate = new RTCIceCandidate(JSON.parse(iceText));
@@ -533,6 +603,11 @@ function setIce2Remote(iceText, videoId, pctype){
   }
 }
 
+function sipCall(){
+	let sipNo = document.getElementById("sipNo").value;
+	let clientId = document.getElementById("clientId").value;
+	ws.send(JSON.stringify(new msg('', 'sipCall', clientId, sipNo)));
+}
 
 // Gets the name of a certain peer connection.
 function getPeerName(peerConnection) {
@@ -547,4 +622,5 @@ function trace(text) {
 
   console.log(now, text);
 }
+
 

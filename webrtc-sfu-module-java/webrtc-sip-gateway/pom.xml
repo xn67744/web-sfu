@@ -54,8 +54,7 @@
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
-			<version>1.18.16</version>
-			<scope>compile</scope>
+			<version>1.18.28</version> <!-- 使用具体的版本号 -->
 		</dependency>
 		<dependency>
 			<groupId>commons-logging</groupId>

@@ -467,8 +467,16 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
 //            e.printStackTrace();
 //        }
         pushStream(sClientId, Lists.newArrayList(tClientId));
-        String sdp = (String)WebrtcSfuApplication.configuration.get("sdp");
-        WebrtcSfuApplication.configuration.put("sdp", sdp.replace("0.0.0.0","10.168.7.39"));
+        String sdp = "";
+        while(null == WebrtcSfuApplication.configuration.get("sdp")){
+            try {
+                Thread.sleep(1000);
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        }
+        sdp = (String)WebrtcSfuApplication.configuration.get("sdp");
+        WebrtcSfuApplication.configuration.put("sdp", sdp.replace("0.0.0.0", JainSipClient.ip));
         //NewPeerConnectionClient sclient = signalHandle.getSendPeerConnectionClient(sClientId, tClientId);
         WebrtcSfuApplication.testJainSipClient.call(Long.toString(System.currentTimeMillis()), WebrtcSfuApplication.configuration, new MyJainSipCallListener(this));
 

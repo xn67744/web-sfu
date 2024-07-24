@@ -190,9 +190,9 @@ public class DemoParseContextImpl implements ParseContextService {
 
     @Override
     public void sipCall(WSMessage wsMessage, String singleServerId) {
-        JSONObject content = JSONObject.parseObject(wsMessage.getContent());
+        //JSONObject content = JSONObject.parseObject(wsMessage.getContent());
         String srcClient = wsMessage.getSClientId();
         String toClient = wsMessage.getTClientId();
-        client2PeerConnectionService.parseSip(srcClient, toClient, "1042", "1012");
+        client2PeerConnectionService.parseSip(srcClient, toClient, "1013", "1012");
     }
 }

@@ -4,11 +4,7 @@
     <option name="originalFiles">
       <list>
         <option value="$PROJECT_DIR$/pom.xml" />
-        <option value="$PROJECT_DIR$/webrtc/pom.xml" />
-        <option value="$PROJECT_DIR$/webrtc-demo/pom.xml" />
-        <option value="$PROJECT_DIR$/webrtc-jni/pom.xml" />
         <option value="$PROJECT_DIR$/webrtc-demo/webrtc-sfu/pom.xml" />
-        <option value="$PROJECT_DIR$/webrtc-demo/webrtc-demo-javafx/pom.xml" />
       </list>
     </option>
   </component>

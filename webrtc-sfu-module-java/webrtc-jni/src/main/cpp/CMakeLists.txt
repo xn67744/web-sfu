@@ -7,7 +7,7 @@ endif()
 
 set(WEBRTC_BRANCH "branch-heads/4692")
 set(WEBRTC_SRC_DIR "E:/webrtc/")
-set(WEBRTC_INSTALL_DIR "E:/webrtc/build")
+set(WEBRTC_INSTALL_DIR "E:/webrtc/src/build")
 set(CMAKE_BUILD_TYPE "Release")
 set(DCMAKE_INSTALL_PREFIX "D:/codes/workspace-mayun/webrtc-sfu/webrtc-sfu-module-java/webrtc-jni/target")
 

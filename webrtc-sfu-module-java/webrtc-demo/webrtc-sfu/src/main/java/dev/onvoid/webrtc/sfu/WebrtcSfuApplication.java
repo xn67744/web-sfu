@@ -1,5 +1,6 @@
 package dev.onvoid.webrtc.sfu;
 
+import dev.onvoid.webrtc.NativeRtpReceiver;
 import dev.onvoid.webrtc.sfu.service.MyJainSipClientListener;
 import dev.onvoid.webrtc.sfu.websocket.WebSocket;
 import org.springframework.boot.CommandLineRunner;
@@ -25,13 +26,16 @@ public class WebrtcSfuApplication {
 
     public static HashMap<String, Object> configuration = new HashMap<String, Object>();
 
+    public static NativeRtpReceiver nativeRtpReceiver;
+
     public static void main(String[] args) {
         ApplicationContext applicationContext = SpringApplication.run(WebrtcSfuApplication.class);
         WebSocket.setSignalHandle(applicationContext);
+        nativeRtpReceiver = new NativeRtpReceiver();
     }
 
 
-    @Bean
+    //@Bean
     public CommandLineRunner commandLineRunner(ApplicationContext ctx) {
         return args -> {
             try {
@@ -39,10 +43,10 @@ public class WebrtcSfuApplication {
                 //List<String> ips = testJainSipClient.getIPV4AllLocalHostIP("TAP-Windows Adapter V9");
                 List<String> ips = testJainSipClient.getIPV4AllLocalHostIP("Intel(R) Wi-Fi 6 AX201 160MHz");
                 if(!CollectionUtils.isEmpty(ips)){
-                    configuration.put(RCDevice.ParameterKeys.SIGNALING_DOMAIN,  "10.168.4.231:55060");
-                    configuration.put(RCDevice.ParameterKeys.SIGNALING_USERNAME,"1043");
+                    configuration.put(RCDevice.ParameterKeys.SIGNALING_DOMAIN,  "192.168.1.7:55060");
+                    configuration.put(RCDevice.ParameterKeys.SIGNALING_USERNAME,"1014");
                     configuration.put(RCDevice.ParameterKeys.SIGNALING_PASSWORD, "1111");
-                    testJainSipClient.open(ips.get(0), configuration, new MyJainSipClientListener());
+                    testJainSipClient.open("10.168.7.229", configuration, new MyJainSipClientListener());
                     testJainSipClient.register(Long.toString(System.currentTimeMillis()));
                 }
             } catch (Exception e) {
@@ -50,7 +54,6 @@ public class WebrtcSfuApplication {
                 System.out.println("commandLineRunner ee :" + e);
                 e.printStackTrace();
             }
-
         };
     }
 
