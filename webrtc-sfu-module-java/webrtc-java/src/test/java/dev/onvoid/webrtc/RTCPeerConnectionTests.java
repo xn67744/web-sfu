@@ -18,6 +18,7 @@ package dev.onvoid.webrtc;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.onvoid.webrtc.media.CustomFrameTransformer;
 import dev.onvoid.webrtc.media.audio.AudioOptions;
 import dev.onvoid.webrtc.media.audio.AudioTrackSource;
 import dev.onvoid.webrtc.media.audio.AudioTrack;
@@ -42,8 +43,8 @@ class RTCPeerConnectionTests extends TestBase {
 	void init() {
 		RTCConfiguration config = new RTCConfiguration();
 		PeerConnectionObserver observer = candidate -> { };
-
-		peerConnection = factory.createPeerConnection(config, observer);
+		CustomFrameTransformer customFrameTransformer = new CustomFrameTransformer();
+		peerConnection = factory.createPeerConnection(config, observer, customFrameTransformer);
 	}
 
 	@AfterEach
@@ -386,7 +387,7 @@ class RTCPeerConnectionTests extends TestBase {
 		RTCConfiguration config = new RTCConfiguration();
 		PeerConnectionObserver observer = candidate -> { };
 
-		RTCPeerConnection peerConnection = factory.createPeerConnection(config, observer);
+		RTCPeerConnection peerConnection = factory.createPeerConnection(config, observer, null);
 
 		assertEquals(RTCPeerConnectionState.NEW, peerConnection.getConnectionState());
 		assertEquals(RTCSignalingState.STABLE, peerConnection.getSignalingState());

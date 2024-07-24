@@ -18,6 +18,7 @@ package dev.onvoid.webrtc;
 
 import dev.onvoid.webrtc.internal.DisposableNativeObject;
 import dev.onvoid.webrtc.internal.NativeLoader;
+import dev.onvoid.webrtc.media.CustomFrameTransformer;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
 import dev.onvoid.webrtc.media.MediaType;
 import dev.onvoid.webrtc.media.audio.AudioDeviceModule;
@@ -138,11 +139,20 @@ public class PeerConnectionFactory extends DisposableNativeObject {
 	 * @param config   The peer connection configuration.
 	 * @param observer The observer that receives peer connection state
 	 *                 changes.
-	 *
 	 * @return The created peer connection.
 	 */
-	public native RTCPeerConnection createPeerConnection(
-			RTCConfiguration config, PeerConnectionObserver observer);
+	public native RTCPeerConnection createPeerConnection(RTCConfiguration config, PeerConnectionObserver observer);
+
+    /**
+     * Creates a new {@link RTCPeerConnection}.
+     *
+     * @param config   The peer connection configuration.
+     * @param observer The observer that receives peer connection state
+     *                 changes.
+     * @param frameTransformer get rtpdata.
+     * @return The created peer connection.
+     */
+    public native RTCPeerConnection createPeerConnection(RTCConfiguration config, PeerConnectionObserver observer, CustomFrameTransformer frameTransformer);
 
 	/**
 	 * Returns the capabilities of the system for receiving media of the given
