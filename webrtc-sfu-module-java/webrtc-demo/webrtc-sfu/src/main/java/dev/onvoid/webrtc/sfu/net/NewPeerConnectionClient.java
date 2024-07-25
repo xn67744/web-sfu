@@ -76,12 +76,9 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         this.executor = executor;
         this.queuedRemoteCandidates = new ArrayList<>();
         this.signalHandle = signalHandle;
-        if(null == frameTransformer){
-            frameTransformer = new CustomFrameTransformer();
-        }
         executeAndWait(() -> {
             factory = new PeerConnectionFactory();
-            peerConnection = factory.createPeerConnection(config.getRTCConfig(), this, frameTransformer);
+            peerConnection = factory.createPeerConnection(config.getRTCConfig(), this);
             //factory.createPeerConnection()
         });
     }
@@ -660,13 +657,4 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
         return this.executor;
     }
 
-    @Override
-    public CustomFrameTransformer getFrameTransformer() {
-        return this.frameTransformer;
-    }
-
-    @Override
-    public void setFrameTransformer(CustomFrameTransformer frameTransformer) {
-        this.frameTransformer = frameTransformer;
-    }
 }

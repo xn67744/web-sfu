@@ -44,7 +44,7 @@ class RTCPeerConnectionTests extends TestBase {
 		RTCConfiguration config = new RTCConfiguration();
 		PeerConnectionObserver observer = candidate -> { };
 		CustomFrameTransformer customFrameTransformer = new CustomFrameTransformer();
-		peerConnection = factory.createPeerConnection(config, observer, customFrameTransformer);
+		peerConnection = factory.createPeerConnection(config, observer);
 	}
 
 	@AfterEach
@@ -387,7 +387,7 @@ class RTCPeerConnectionTests extends TestBase {
 		RTCConfiguration config = new RTCConfiguration();
 		PeerConnectionObserver observer = candidate -> { };
 
-		RTCPeerConnection peerConnection = factory.createPeerConnection(config, observer, null);
+		RTCPeerConnection peerConnection = factory.createPeerConnection(config, observer);
 
 		assertEquals(RTCPeerConnectionState.NEW, peerConnection.getConnectionState());
 		assertEquals(RTCSignalingState.STABLE, peerConnection.getSignalingState());

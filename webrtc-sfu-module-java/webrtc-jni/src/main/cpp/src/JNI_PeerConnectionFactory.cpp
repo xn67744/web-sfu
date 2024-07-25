@@ -28,7 +28,6 @@
 #include "JavaRef.h"
 #include "JavaString.h"
 #include "JavaUtils.h"
-#include "CustomFrameTransformer.h"
 #include "api/create_peerconnection_factory.h"
 #include "api/audio_codecs/builtin_audio_decoder_factory.h"
 #include "api/audio_codecs/builtin_audio_encoder_factory.h"
@@ -88,7 +87,7 @@ JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_PeerConnectionFactory_initialize
 		ThrowCxxJavaException(env);
 	}
 }
-	
+
 JNIEXPORT void JNICALL Java_dev_onvoid_webrtc_PeerConnectionFactory_dispose
 (JNIEnv * env, jobject caller)
 {
@@ -202,7 +201,7 @@ JNIEXPORT jobject JNICALL Java_dev_onvoid_webrtc_PeerConnectionFactory_createVid
 }
 
 JNIEXPORT jobject JNICALL Java_dev_onvoid_webrtc_PeerConnectionFactory_createPeerConnection
-(JNIEnv * env, jobject caller, jobject jConfig, jobject jobserver, jlong jFrameTransformer)
+(JNIEnv * env, jobject caller, jobject jConfig, jobject jobserver)
 {
 	if (jConfig == nullptr) {
 		env->Throw(jni::JavaNullPointerException(env, "RTCConfiguration is null"));
@@ -213,20 +212,11 @@ JNIEXPORT jobject JNICALL Java_dev_onvoid_webrtc_PeerConnectionFactory_createPee
 		return nullptr;
 	}
 
-	webrtc::PeerConnectionFactoryInterface* factory = GetHandle<webrtc::PeerConnectionFactoryInterface>(env, caller);
+	webrtc::PeerConnectionFactoryInterface * factory = GetHandle<webrtc::PeerConnectionFactoryInterface>(env, caller);
 	CHECK_HANDLEV(factory, nullptr);
 
 	webrtc::PeerConnectionInterface::RTCConfiguration configuration = jni::RTCConfiguration::toNative(env, jni::JavaLocalRef<jobject>(env, jConfig));
-
-	rtc::scoped_refptr<CustomFrameTransformer> customFrameTransformer(reinterpret_cast<CustomFrameTransformer*>(jFrameTransformer));	
-	jni::JavaGlobalRef<jobject> globalObserver(env, jobserver);
-	jni::PeerConnectionObserver* observer = new jni::PeerConnectionObserver(env, globalObserver);
-	if (jFrameTransformer != 0) {
-		rtc::scoped_refptr<CustomFrameTransformer> customFrameTransformer(reinterpret_cast<CustomFrameTransformer*>(jFrameTransformer));
-		observer->setCustomFrameTransformer(customFrameTransformer);
-	}
-	
-
+	webrtc::PeerConnectionObserver * observer = new jni::PeerConnectionObserver(env, jni::JavaGlobalRef<jobject>(env, jobserver));
 	webrtc::PeerConnectionDependencies dependencies(observer);
 
 	auto result = factory->CreatePeerConnectionOrError(configuration, std::move(dependencies));
@@ -249,12 +239,6 @@ JNIEXPORT jobject JNICALL Java_dev_onvoid_webrtc_PeerConnectionFactory_createPee
 	}
 
 	return nullptr;
-}
-
-JNIEXPORT jobject JNICALL Java_dev_onvoid_webrtc_PeerConnectionFactory_createPeerConnection
-(JNIEnv* env, jobject caller, jobject jConfig, jobject jobserver)
-{
-	return Java_dev_onvoid_webrtc_PeerConnectionFactory_createPeerConnection(env, caller, jConfig, jobserver, 0);
 }
 
 JNIEXPORT jobject JNICALL Java_dev_onvoid_webrtc_PeerConnectionFactory_getRtpReceiverCapabilities

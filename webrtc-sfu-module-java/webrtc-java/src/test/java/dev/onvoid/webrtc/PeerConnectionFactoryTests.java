@@ -63,11 +63,11 @@ class PeerConnectionFactoryTests extends TestBase {
 	void createPeerConnectionNullParams() {
 		assertThrows(NullPointerException.class, () -> {
 			factory.createPeerConnection(null, candidate -> {
-			},null);
+			});
 		});
 
 		assertThrows(NullPointerException.class, () -> {
-			factory.createPeerConnection(new RTCConfiguration(), null, null);
+			factory.createPeerConnection(new RTCConfiguration(), null);
 		});
 	}
 
@@ -75,7 +75,7 @@ class PeerConnectionFactoryTests extends TestBase {
 	void createPeerConnection() {
 		RTCConfiguration config = new RTCConfiguration();
 		RTCPeerConnection peerConnection = factory.createPeerConnection(config,
-				candidate -> { },null);
+				candidate -> { });
 
 		assertNotNull(peerConnection);
 

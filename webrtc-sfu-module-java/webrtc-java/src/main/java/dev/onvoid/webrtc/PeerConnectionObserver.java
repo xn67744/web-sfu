@@ -16,7 +16,6 @@
 
 package dev.onvoid.webrtc;
 
-import dev.onvoid.webrtc.media.CustomFrameTransformer;
 import dev.onvoid.webrtc.media.MediaStream;
 import dev.onvoid.webrtc.media.audio.AudioTrack;
 import dev.onvoid.webrtc.media.video.VideoTrack;
@@ -191,14 +190,6 @@ public interface PeerConnectionObserver {
 	 */
 	default void onTrack(RTCRtpTransceiver transceiver) {
 		System.out.println("================>新增收发器mid"+transceiver.getMid()+"包含发送轨道："+transceiver.getSender().getTrack().getId()+",接收轨道："+transceiver.getReceiver().getTrack().getId());
-	}
-
-	default CustomFrameTransformer getFrameTransformer() {
-		return null;
-	}
-
-	default void setFrameTransformer(CustomFrameTransformer frameTransformer) {
-
 	}
 
 }
