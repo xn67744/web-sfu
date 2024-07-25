@@ -41,7 +41,7 @@ public class CreateSDObserver implements CreateSessionDescriptionObserver {
                 @Override
                 public void onSuccess() {
                     try {
-                        System.out.println("onSuccess");
+                        log.info("onSuccess");
                         SignalHandle signalHandle = client.getSignalHandle();
                         if (null != signalHandle) {
                             if (client.getNewContact().getType() == NewContact.PeerConnectionDirect.RECIVE.getType()) {
@@ -55,7 +55,7 @@ public class CreateSDObserver implements CreateSessionDescriptionObserver {
                                     signalHandle.sendOneMessage(client.getNewContact().getSrcClientId(), JSONObject.toJSONString(wsMsg));
                                 }
                             } else {
-                                System.out.println("----------->" + client.getNewContact().toString() + ":" + Optional.ofNullable(WebrtcSfuApplication.configuration.get(RCConnection.ParameterKeys.CONNECTION_PEER)).map(i -> (String) i).orElse("null"));
+                                log.debug("----------->" + client.getNewContact().toString() + ":" + Optional.ofNullable(WebrtcSfuApplication.configuration.get(RCConnection.ParameterKeys.CONNECTION_PEER)).map(i -> (String) i).orElse("null"));
                                 String[] singleServerIds = MqttMessageWebSocketHandler.sendTopic.split("/");
                                 if (client.getNewContact().getToClientId().equals(singleServerIds[singleServerIds.length - 1])) {
                                     JanusMessageWebSocketHandler.offerSdp = JSONObject.toJSONString(description);
