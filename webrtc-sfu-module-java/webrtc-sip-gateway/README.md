@@ -107,7 +107,12 @@ SFU 侧对应 `sfu.sip.*`。无注册模式呼叫号码须为完整 URI，例如
 
 ---
 
-## 7. 限制
+## 7. 移动端话机
+
+Android 开会/话机客户端见 [`webrtc-sfu-module-android`](../../webrtc-sfu-module-android/README.md)。  
+**推荐**：手机入会后调用 SFU 的 `sipCall` / `sipHangup`（与浏览器相同），由本库在服务端发 SIP；**不要**在 App 内 vendoring JAIN-SIP / RestComm 源码。若需直连 PBX，仅通过 Maven `javax.sip:android-jain-sip-ri` 引用官方 Android 构建。
+
+## 8. 限制
 
 - 面向「SIP 信令 + 对端 WebRTC 媒体」场景；不是完整 PBX。
 - 与真实 FreeSWITCH 的注册/SDP 细节需在目标环境验证。

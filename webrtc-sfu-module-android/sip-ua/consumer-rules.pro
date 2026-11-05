@@ -1,0 +1,2 @@
+-keep class android.gov.nist.** { *; }
+-keep class javax.sip.** { *; }

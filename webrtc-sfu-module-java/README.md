@@ -8,7 +8,8 @@ Java 侧模块，统一使用 **webrtc-java / webrtc-java-media 0.20.0**（Maven
 | **webrtc-sip-gateway** | SIP 信令库 | [README.md](webrtc-sip-gateway/README.md) |
 | webrtc-sip-gateway-demo | 网关独立演示 | [README.md](webrtc-sip-gateway-demo/README.md) |
 | webrtc-demo | 历史 SFU / JavaFX（已用 0.20.0，非产品路径） | [webrtc-demo/README.md](webrtc-demo/README.md) |
-| easysip-master | JAIN-SIP 上游参考 | [easysip-master/README.md](easysip-master/README.md) |
+
+Android 客户端在仓库旁路模块 [`webrtc-sfu-module-android`](../webrtc-sfu-module-android/README.md)（Gradle，不进本目录 Maven reactor）。历史上的 `easysip-master` 已移除，请勿再 vendoring JAIN-SIP / RestComm 源码。
 
 仓库总览与操作手册：
 

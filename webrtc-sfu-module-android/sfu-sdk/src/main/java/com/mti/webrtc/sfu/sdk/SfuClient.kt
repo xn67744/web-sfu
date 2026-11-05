@@ -1,0 +1,583 @@
+package com.mti.webrtc.sfu.sdk
+
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStreamTrack
+import org.webrtc.PeerConnection
+import org.webrtc.RtpTransceiver
+import org.webrtc.SessionDescription
+import org.webrtc.VideoTrack
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Android SFU client for signaling protocol v2 (parity with web `sfu-client.js`).
+ *
+ * Dual PeerConnections: publisher (client offer) + subscriber (server offer).
+ */
+class SfuClient(private val options: SfuOptions) {
+
+	companion object {
+		private const val TAG = "SfuClient"
+	}
+
+	interface Listener {
+		fun onJoined(info: JSONObject) {}
+		fun onDisconnected() {}
+		fun onReconnected() {}
+		fun onKicked(data: JSONObject) {}
+		fun onTrack(info: RemoteTrackInfo) {}
+		fun onTrackRemoved(info: RemoteTrackInfo) {}
+		fun onSipState(data: JSONObject) {}
+		fun onEvent(method: String, data: JSONObject) {}
+		fun onConnectionState(target: String, state: String) {}
+		fun onError(error: Throwable) {}
+	}
+
+	private data class Pending(val resolve: (JSONObject?) -> Unit, val reject: (Throwable) -> Unit)
+	private data class Published(
+		val source: String,
+		val track: MediaStreamTrack,
+		val transceiver: RtpTransceiver,
+	)
+
+	var peerId: String? = options.peerId
+		private set
+	var joinInfo: JSONObject? = null
+		private set
+
+	private val main = Handler(Looper.getMainLooper())
+	private val listeners = CopyOnWriteArrayList<Listener>()
+	private val http = OkHttpClient.Builder()
+		.pingInterval(20, TimeUnit.SECONDS)
+		.build()
+
+	private var ws: WebSocket? = null
+	private var seq = AtomicInteger(0)
+	private val pending = ConcurrentHashMap<Int, Pending>()
+	private var pub: PeerConnection? = null
+	private var sub: PeerConnection? = null
+	private val published = ConcurrentHashMap<MediaStreamTrack, Published>()
+	private val remote = ConcurrentHashMap<String, RemoteTrackInfo>()
+	private val subCandidates = CopyOnWriteArrayList<IceCandidate>()
+	@Volatile private var closed = false
+	private var reconnectDelayMs = 1000L
+	private var keepAlive: Runnable? = null
+	private val pubLock = Any()
+	private val subLock = Any()
+
+	fun addListener(listener: Listener) {
+		listeners.add(listener)
+	}
+
+	fun removeListener(listener: Listener) {
+		listeners.remove(listener)
+	}
+
+	fun connect(onDone: (Result<JSONObject>) -> Unit) {
+		closed = false
+		openSocket { openResult ->
+			openResult.onFailure {
+				onDone(Result.failure(it))
+				return@openSocket
+			}
+			val join = JSONObject()
+				.put("room", options.room)
+				.putOpt("name", options.name)
+				.putOpt("peerId", peerId)
+				.putOpt("token", options.token)
+				.put("autoSubscribe", options.autoSubscribe)
+			request("join", join) { joinResult ->
+				joinResult.onSuccess { info ->
+					val data = info ?: JSONObject()
+					peerId = data.optString("peerId", peerId)
+					joinInfo = data
+					startKeepAlive()
+					emit { it.onJoined(data) }
+					onDone(Result.success(data))
+				}.onFailure { onDone(Result.failure(it)) }
+			}
+		}
+	}
+
+	fun leave(onDone: (() -> Unit)? = null) {
+		closed = true
+		request("leave", JSONObject()) {
+			stopKeepAlive()
+			closePeerConnections()
+			ws?.close(1000, "leave")
+			ws = null
+			main.post { onDone?.invoke() }
+		}
+	}
+
+	fun request(method: String, data: JSONObject? = null, onDone: (Result<JSONObject?>) -> Unit) {
+		val socket = ws
+		if (socket == null) {
+			onDone(Result.failure(SfuError("DISCONNECTED", "not connected")))
+			return
+		}
+		val id = seq.incrementAndGet()
+		val timer = Runnable {
+			val p = pending.remove(id) ?: return@Runnable
+			main.post { p.reject(SfuError("TIMEOUT", "$method timed out")) }
+		}
+		pending[id] = Pending(
+			resolve = {
+				main.removeCallbacks(timer)
+				main.post { onDone(Result.success(it)) }
+			},
+			reject = { err ->
+				main.removeCallbacks(timer)
+				main.post { onDone(Result.failure(err)) }
+			}
+		)
+		main.postDelayed(timer, options.requestTimeoutMs)
+		val msg = JSONObject().put("id", id).put("method", method).put("data", data ?: JSONObject())
+		if (!socket.send(msg.toString())) {
+			pending.remove(id)
+			main.removeCallbacks(timer)
+			onDone(Result.failure(SfuError("DISCONNECTED", "send failed")))
+		}
+	}
+
+	fun publish(tracks: List<Pair<MediaStreamTrack, String>>, onDone: (Result<Unit>) -> Unit) {
+		synchronized(pubLock) {
+			ensurePublisher()
+			for ((track, source) in tracks) {
+				if (published.containsKey(track)) continue
+				val pc = pub ?: continue
+				val init = RtpTransceiver.RtpTransceiverInit(
+					RtpTransceiver.RtpTransceiverDirection.SEND_ONLY
+				)
+				val transceiver = pc.addTransceiver(track, init)
+				published[track] = Published(sourceFor(track.kind(), source), track, transceiver)
+			}
+			negotiatePublisher(iceRestart = false) { onDone(it) }
+		}
+	}
+
+	fun unpublish(track: MediaStreamTrack, onDone: (Result<Unit>) -> Unit = {}) {
+		synchronized(pubLock) {
+			val p = published.remove(track) ?: run {
+				onDone(Result.success(Unit))
+				return
+			}
+			try {
+				pub?.removeTrack(p.transceiver.sender)
+			} catch (_: Exception) {
+			}
+			negotiatePublisher(false, onDone)
+		}
+	}
+
+	fun sipCall(number: String, follow: String? = "me", video: Boolean = false, onDone: (Result<JSONObject?>) -> Unit = {}) {
+		val data = JSONObject().put("number", number).put("video", video)
+		if (follow != null) data.put("follow", follow)
+		request("sipCall", data, onDone)
+	}
+
+	fun sipHangup(peerId: String, onDone: (Result<JSONObject?>) -> Unit = {}) {
+		request("sipHangup", JSONObject().put("peerId", peerId), onDone)
+	}
+
+	fun remoteTracks(): List<RemoteTrackInfo> = remote.values.toList()
+
+	private fun sourceFor(kind: String, source: String?): String {
+		if (kind != "audio") return source ?: "camera"
+		if (source.isNullOrEmpty() || source == "camera") return "mic"
+		return if (source == "screen") "screen-audio" else source
+	}
+
+	private fun openSocket(onDone: (Result<Unit>) -> Unit) {
+		val req = Request.Builder().url(options.url).build()
+		ws = http.newWebSocket(req, object : WebSocketListener() {
+			override fun onOpen(webSocket: WebSocket, response: Response) {
+				main.post { onDone(Result.success(Unit)) }
+			}
+
+			override fun onMessage(webSocket: WebSocket, text: String) {
+				onMessage(text)
+			}
+
+			override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+				Log.w(TAG, "websocket failure", t)
+				main.post {
+					if (ws === webSocket) {
+						onSocketClosed()
+						onDone(Result.failure(SfuError("NETWORK", t.message ?: "WebSocket failed")))
+					}
+				}
+			}
+
+			override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+				if (ws === webSocket) {
+					main.post { onSocketClosed() }
+				}
+			}
+		})
+	}
+
+	private fun onSocketClosed() {
+		stopKeepAlive()
+		pending.values.forEach { it.reject(SfuError("DISCONNECTED", "signaling connection closed")) }
+		pending.clear()
+		if (closed) return
+		emit { it.onDisconnected() }
+		if (options.reconnect) {
+			main.postDelayed({ reconnect() }, reconnectDelayMs)
+		}
+	}
+
+	private fun reconnect() {
+		if (closed) return
+		closePeerConnections()
+		connect { result ->
+			result.onSuccess {
+				reconnectDelayMs = 1000L
+				val snapshot = published.entries.map { it.key to it.value.source }
+				published.clear()
+				if (snapshot.isNotEmpty()) {
+					publish(snapshot) { }
+				}
+				emit { it.onReconnected() }
+			}.onFailure {
+				reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(15_000L)
+				Log.w(TAG, "reconnect failed, retry in ${reconnectDelayMs}ms", it)
+				main.postDelayed({ reconnect() }, reconnectDelayMs)
+			}
+		}
+	}
+
+	private fun notify(method: String, data: JSONObject) {
+		ws?.send(JSONObject().put("method", method).put("data", data).toString())
+	}
+
+	private fun onMessage(raw: String) {
+		val msg = try {
+			JSONObject(raw)
+		} catch (_: Exception) {
+			return
+		}
+		if (msg.has("id") && !msg.isNull("id")) {
+			val id = msg.getInt("id")
+			val p = pending.remove(id) ?: return
+			if (msg.optBoolean("ok", true) && !msg.has("error")) {
+				p.resolve(msg.optJSONObject("data"))
+			} else {
+				val err = msg.optJSONObject("error")
+				p.reject(SfuError(err?.optString("code") ?: "ERROR", err?.optString("message")))
+			}
+			return
+		}
+		val method = msg.optString("method", "")
+		if (method.isEmpty()) return
+		val data = msg.optJSONObject("data") ?: JSONObject()
+		when (method) {
+			"offer" -> main.post { onOffer(data) }
+			"trickle" -> main.post { onRemoteCandidate(data) }
+			"iceRestart" -> main.post { negotiatePublisher(true) {} }
+			"kicked" -> {
+				closed = true
+				emit { it.onKicked(data) }
+			}
+			"sipState" -> emit { it.onSipState(data); it.onEvent(method, data) }
+			else -> emit { it.onEvent(method, data) }
+		}
+	}
+
+	private fun rtcConfig(): PeerConnection.RTCConfiguration {
+		val servers = ArrayList<PeerConnection.IceServer>()
+		val ice = joinInfo?.optJSONArray("iceServers")
+		if (ice != null) {
+			for (i in 0 until ice.length()) {
+				val s = ice.getJSONObject(i)
+				val urls = s.opt("urls")
+				val urlList = when (urls) {
+					is JSONArray -> (0 until urls.length()).map { urls.getString(it) }
+					is String -> listOf(urls)
+					else -> emptyList()
+				}
+				if (urlList.isEmpty()) continue
+				val b = PeerConnection.IceServer.builder(urlList)
+				s.optString("username").takeIf { it.isNotEmpty() }?.let { b.setUsername(it) }
+				s.optString("credential").takeIf { it.isNotEmpty() }?.let { b.setPassword(it) }
+				servers.add(b.createIceServer())
+			}
+		}
+		return PeerConnection.RTCConfiguration(servers).apply {
+			sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+			bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+			rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+			continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+		}
+	}
+
+	private fun ensurePublisher() {
+		if (pub != null) return
+		val observer = object : PeerConnection.Observer {
+			override fun onIceCandidate(candidate: IceCandidate) {
+				val c = JSONObject()
+					.put("candidate", candidate.sdp)
+					.put("sdpMid", candidate.sdpMid)
+					.put("sdpMLineIndex", candidate.sdpMLineIndex)
+				notify("trickle", JSONObject().put("target", "publisher").put("candidate", c))
+			}
+			override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
+				emit { it.onConnectionState("publisher", newState.name) }
+			}
+			override fun onSignalingChange(p0: PeerConnection.SignalingState?) {}
+			override fun onIceConnectionChange(p0: PeerConnection.IceConnectionState?) {}
+			override fun onIceConnectionReceivingChange(p0: Boolean) {}
+			override fun onIceGatheringChange(p0: PeerConnection.IceGatheringState?) {}
+			override fun onIceCandidatesRemoved(p0: Array<out IceCandidate>?) {}
+			override fun onAddStream(p0: org.webrtc.MediaStream?) {}
+			override fun onRemoveStream(p0: org.webrtc.MediaStream?) {}
+			override fun onDataChannel(p0: org.webrtc.DataChannel?) {}
+			override fun onRenegotiationNeeded() {}
+			override fun onAddTrack(p0: org.webrtc.RtpReceiver?, p1: Array<out org.webrtc.MediaStream>?) {}
+		}
+		pub = WebRtcFactory.factory.createPeerConnection(rtcConfig(), observer)
+	}
+
+	private fun negotiatePublisher(iceRestart: Boolean, onDone: (Result<Unit>) -> Unit) {
+		val pc = pub
+		if (pc == null) {
+			onDone(Result.success(Unit))
+			return
+		}
+		val constraints = MediaConstraints().apply {
+			if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+		}
+		pc.createOffer(object : SdpObserverAdapter() {
+			override fun onCreateSuccess(desc: SessionDescription) {
+				pc.setLocalDescription(object : SdpObserverAdapter() {
+					override fun onSetSuccess() {
+						val tracks = JSONObject()
+						for (t in pc.transceivers) {
+							val track = t.sender.track() ?: continue
+							val p = published[track] ?: continue
+							val mid = t.mid ?: continue
+							tracks.put(mid, p.source)
+						}
+						val body = JSONObject().put("sdp", pc.localDescription?.description).put("tracks", tracks)
+						request("publish", body) { result ->
+							result.onSuccess { data ->
+								val sdp = data?.optString("sdp")
+								if (sdp.isNullOrEmpty() || pc !== pub) {
+									onDone(Result.success(Unit))
+									return@onSuccess
+								}
+								pc.setRemoteDescription(object : SdpObserverAdapter() {
+									override fun onSetSuccess() = onDone(Result.success(Unit))
+									override fun onSetFailure(error: String) =
+										onDone(Result.failure(SfuError("SDP", error)))
+								}, SessionDescription(SessionDescription.Type.ANSWER, sdp))
+							}.onFailure { onDone(Result.failure(it)) }
+						}
+					}
+					override fun onSetFailure(error: String) =
+						onDone(Result.failure(SfuError("SDP", error)))
+				}, desc)
+			}
+			override fun onCreateFailure(error: String) =
+				onDone(Result.failure(SfuError("SDP", error)))
+		}, constraints)
+	}
+
+	private fun onOffer(data: JSONObject) {
+		synchronized(subLock) {
+			ensureSubscriber()
+			val pc = sub ?: return
+			val offerSdp = data.optString("sdp")
+			pc.setRemoteDescription(object : SdpObserverAdapter() {
+				override fun onSetSuccess() {
+					for (c in subCandidates.toList()) {
+						pc.addIceCandidate(c)
+					}
+					subCandidates.clear()
+					pc.createAnswer(object : SdpObserverAdapter() {
+						override fun onCreateSuccess(desc: SessionDescription) {
+							pc.setLocalDescription(object : SdpObserverAdapter() {
+								override fun onSetSuccess() {
+									request("answer", JSONObject().put("sdp", pc.localDescription?.description)) { }
+									syncRemoteTracks(data.optJSONArray("tracks"))
+								}
+								override fun onSetFailure(error: String) {
+									Log.e(TAG, "subscriber setLocal failed: $error")
+								}
+							}, desc)
+						}
+						override fun onCreateFailure(error: String) {
+							Log.e(TAG, "subscriber createAnswer failed: $error")
+						}
+					}, MediaConstraints())
+				}
+				override fun onSetFailure(error: String) {
+					Log.e(TAG, "subscriber setRemote failed: $error")
+				}
+			}, SessionDescription(SessionDescription.Type.OFFER, offerSdp))
+		}
+	}
+
+	private fun ensureSubscriber() {
+		if (sub != null) return
+		val observer = object : PeerConnection.Observer {
+			override fun onIceCandidate(candidate: IceCandidate) {
+				val c = JSONObject()
+					.put("candidate", candidate.sdp)
+					.put("sdpMid", candidate.sdpMid)
+					.put("sdpMLineIndex", candidate.sdpMLineIndex)
+				notify("trickle", JSONObject().put("target", "subscriber").put("candidate", c))
+			}
+			override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
+				emit { it.onConnectionState("subscriber", newState.name) }
+			}
+			override fun onTrack(transceiver: RtpTransceiver) {
+				// Tracks are bound via mid map from the offer payload (_syncRemoteTracks).
+			}
+			override fun onSignalingChange(p0: PeerConnection.SignalingState?) {}
+			override fun onIceConnectionChange(p0: PeerConnection.IceConnectionState?) {}
+			override fun onIceConnectionReceivingChange(p0: Boolean) {}
+			override fun onIceGatheringChange(p0: PeerConnection.IceGatheringState?) {}
+			override fun onIceCandidatesRemoved(p0: Array<out IceCandidate>?) {}
+			override fun onAddStream(p0: org.webrtc.MediaStream?) {}
+			override fun onRemoveStream(p0: org.webrtc.MediaStream?) {}
+			override fun onDataChannel(p0: org.webrtc.DataChannel?) {}
+			override fun onRenegotiationNeeded() {}
+			override fun onAddTrack(p0: org.webrtc.RtpReceiver?, p1: Array<out org.webrtc.MediaStream>?) {}
+		}
+		sub = WebRtcFactory.factory.createPeerConnection(rtcConfig(), observer)
+	}
+
+	private fun syncRemoteTracks(list: JSONArray?) {
+		val pc = sub ?: return
+		val next = LinkedHashMap<String, JSONObject>()
+		if (list != null) {
+			for (i in 0 until list.length()) {
+				val info = list.getJSONObject(i)
+				next[info.optString("mid")] = info
+			}
+		}
+		for ((mid, old) in remote.toMap()) {
+			val now = next[mid]
+			if (now == null || now.optString("trackId") != (old.trackId ?: "")) {
+				remote.remove(mid)
+				emit { it.onTrackRemoved(old) }
+			}
+		}
+		for ((mid, info) in next) {
+			if (remote.containsKey(mid)) continue
+			val t = pc.transceivers.firstOrNull { it.mid == mid } ?: continue
+			val track = t.receiver.track() ?: continue
+			val streamId = info.optString("streamId").ifEmpty { info.optString("peerId") }
+			val raw = jsonToMap(info)
+			val full = RemoteTrackInfo(
+				mid = mid,
+				trackId = info.optStringOrNull("trackId"),
+				peerId = info.optStringOrNull("peerId"),
+				source = info.optStringOrNull("source"),
+				streamId = streamId,
+				track = track,
+				receiver = t.receiver,
+				raw = raw,
+			)
+			remote[mid] = full
+			if (track is VideoTrack) {
+				track.setEnabled(true)
+			}
+			emit { it.onTrack(full) }
+		}
+	}
+
+	private fun onRemoteCandidate(data: JSONObject) {
+		val c = data.optJSONObject("candidate") ?: return
+		val sdp = c.optString("candidate")
+		if (sdp.isEmpty()) return
+		val ice = IceCandidate(c.optString("sdpMid", null), c.optInt("sdpMLineIndex", 0), sdp)
+		when (data.optString("target")) {
+			"subscriber" -> {
+				val pc = sub
+				if (pc?.remoteDescription != null) {
+					pc.addIceCandidate(ice)
+				} else {
+					subCandidates.add(ice)
+				}
+			}
+			else -> pub?.addIceCandidate(ice)
+		}
+	}
+
+	private fun closePeerConnections() {
+		pub?.close()
+		pub = null
+		sub?.close()
+		sub = null
+		for (info in remote.values) {
+			emit { it.onTrackRemoved(info) }
+		}
+		remote.clear()
+		subCandidates.clear()
+	}
+
+	private fun startKeepAlive() {
+		stopKeepAlive()
+		val r = object : Runnable {
+			override fun run() {
+				request("ping", JSONObject()) { }
+				main.postDelayed(this, 15_000L)
+			}
+		}
+		keepAlive = r
+		main.postDelayed(r, 15_000L)
+	}
+
+	private fun stopKeepAlive() {
+		keepAlive?.let { main.removeCallbacks(it) }
+		keepAlive = null
+	}
+
+	private fun emit(block: (Listener) -> Unit) {
+		main.post {
+			for (l in listeners) {
+				try {
+					block(l)
+				} catch (e: Exception) {
+					Log.e(TAG, "listener failed", e)
+				}
+			}
+		}
+	}
+
+	private fun jsonToMap(obj: JSONObject): Map<String, Any?> {
+		val out = LinkedHashMap<String, Any?>()
+		val keys = obj.keys()
+		while (keys.hasNext()) {
+			val k = keys.next()
+			out[k] = obj.opt(k)
+		}
+		return out
+	}
+
+	private fun JSONObject.optStringOrNull(key: String): String? =
+		if (has(key) && !isNull(key)) optString(key) else null
+
+	private open class SdpObserverAdapter : org.webrtc.SdpObserver {
+		override fun onCreateSuccess(desc: SessionDescription) {}
+		override fun onSetSuccess() {}
+		override fun onCreateFailure(error: String) {}
+		override fun onSetFailure(error: String) {}
+	}
+}

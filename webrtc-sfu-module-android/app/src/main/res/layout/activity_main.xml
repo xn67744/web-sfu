@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:fillViewport="true">
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:orientation="vertical"
+		android:padding="16dp">
+
+		<com.google.android.material.textfield.TextInputLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:hint="SFU WebSocket URL">
+			<com.google.android.material.textfield.TextInputEditText
+				android:id="@+id/inputUrl"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:inputType="textUri"
+				android:text="@string/hint_ws" />
+		</com.google.android.material.textfield.TextInputLayout>
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:orientation="horizontal">
+			<com.google.android.material.textfield.TextInputLayout
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_weight="1"
+				android:hint="Room">
+				<com.google.android.material.textfield.TextInputEditText
+					android:id="@+id/inputRoom"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:text="@string/hint_room" />
+			</com.google.android.material.textfield.TextInputLayout>
+			<com.google.android.material.textfield.TextInputLayout
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_weight="1"
+				android:layout_marginStart="8dp"
+				android:hint="Name">
+				<com.google.android.material.textfield.TextInputEditText
+					android:id="@+id/inputName"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:text="@string/hint_name" />
+			</com.google.android.material.textfield.TextInputLayout>
+		</LinearLayout>
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:orientation="horizontal"
+			android:layout_marginTop="8dp">
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnJoin"
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_weight="1"
+				android:text="@string/join" />
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnLeave"
+				style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_weight="1"
+				android:layout_marginStart="8dp"
+				android:text="@string/leave" />
+		</LinearLayout>
+
+		<com.google.android.material.button.MaterialButton
+			android:id="@+id/btnPublish"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:text="@string/publish" />
+
+		<TextView
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="12dp"
+			android:text="Local / Remote preview"
+			android:textStyle="bold" />
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="200dp"
+			android:orientation="horizontal">
+			<org.webrtc.SurfaceViewRenderer
+				android:id="@+id/localRenderer"
+				android:layout_width="0dp"
+				android:layout_height="match_parent"
+				android:layout_weight="1"
+				android:background="#222" />
+			<org.webrtc.SurfaceViewRenderer
+				android:id="@+id/remoteRenderer"
+				android:layout_width="0dp"
+				android:layout_height="match_parent"
+				android:layout_weight="1"
+				android:layout_marginStart="8dp"
+				android:background="#111" />
+		</LinearLayout>
+
+		<TextView
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="16dp"
+			android:text="Softphone (via SFU SipBridge)"
+			android:textStyle="bold" />
+
+		<com.google.android.material.textfield.TextInputLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:hint="SIP number / URI">
+			<com.google.android.material.textfield.TextInputEditText
+				android:id="@+id/inputSip"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:inputType="phone"
+				android:text="@string/hint_sip" />
+		</com.google.android.material.textfield.TextInputLayout>
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:orientation="horizontal">
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnSipCall"
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_weight="1"
+				android:text="@string/sip_call" />
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnSipHangup"
+				style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_weight="1"
+				android:layout_marginStart="8dp"
+				android:text="@string/sip_hangup" />
+		</LinearLayout>
+
+		<TextView
+			android:id="@+id/txtStatus"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="12dp"
+			android:minHeight="80dp"
+			android:text="@string/status_idle"
+			android:textIsSelectable="true" />
+	</LinearLayout>
+</ScrollView>

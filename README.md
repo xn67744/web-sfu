@@ -57,9 +57,9 @@ webrtc-sfu/
 │   ├── webrtc-sfu-server/          ← 现行 SFU 2.0
 │   ├── webrtc-sip-gateway/         ← SIP 信令库
 │   ├── webrtc-sip-gateway-demo/    ← 网关独立演示
-│   ├── webrtc-demo/                ← 历史 demo（已用 0.20.0，非产品路径）
-│   └── easysip-master/             ← JAIN-SIP 上游参考
-└── webrtc-sfu-module-web/          ← 会议前端
+│   └── webrtc-demo/                ← 历史 demo（已用 0.20.0，非产品路径）
+├── webrtc-sfu-module-web/          ← 会议前端
+└── webrtc-sfu-module-android/      ← Android 开会 + 话机（Gradle，协议 v2）
 ```
 
 产品构建入口：仓库根 `pom.xml`。不再包含本地 webrtc-java 0.7 / jni / `webrtc-sfu-lib`。
@@ -127,6 +127,7 @@ cd webrtc-sfu-module-web && npm install && npm run dev
 | [webrtc-sip-gateway](webrtc-sfu-module-java/webrtc-sip-gateway/README.md) | SIP 信令库 |
 | [webrtc-sip-gateway-demo](webrtc-sfu-module-java/webrtc-sip-gateway-demo/README.md) | 网关单独联调 |
 | [webrtc-demo](webrtc-sfu-module-java/webrtc-demo/README.md) | 历史 demo（对照用） |
+| [webrtc-sfu-module-android](webrtc-sfu-module-android/README.md) | Android 进房开会 + SFU 话机 |
 
 ---
 

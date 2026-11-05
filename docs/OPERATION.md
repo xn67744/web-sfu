@@ -53,7 +53,16 @@ npm run dev
 
 Vite 已将 `/ws`、`/api` 代理到 `8092`。局域网访问时 Vite `host: true`，用本机 IP 打开即可。
 
-### 2.4 生产静态资源 + Nginx
+### 2.4 Android 客户端（开会 + 话机）
+
+工程：[`webrtc-sfu-module-android`](../webrtc-sfu-module-android/README.md)（Android Studio / Gradle，**不**进 Maven reactor）。
+
+1. 启动 SFU（同上）。模拟器 WebSocket 填 `ws://10.0.2.2:8092/ws`；真机填可达 IP。
+2. Join 房间 → Publish A/V（协议 v2，与 Web 相同）。
+3. 话机：服务端开启 `sfu.sip.enabled=true` 后，在 App 拨号盘点 **SIP Call**（走 `sipCall` → SipBridge → `webrtc-sip-gateway`）。挂断用 **SIP Hangup**。
+4. 直连 PBX 的 REGISTER 骨架在模块 `sip-ua`（Maven `android-jain-sip-ri`）；完整媒体仍推荐经 SFU 桥，勿再引入已删除的 `easysip-master` / RestComm AGPL SDK。
+
+### 2.5 生产静态资源 + Nginx
 
 ```bash
 cd webrtc-sfu-module-web
@@ -285,4 +294,4 @@ mvn test                    # 含 native 集成测试
 mvn test -Pno-native-tests  # 跳过 native
 ```
 
-双人联调：两个浏览器窗口（或普通 + 隐私）同一 `?room=`；或产品页 + `/demo/index.html`。
+双人联调：两个浏览器窗口（或普通 + 隐私）同一 `?room=`；或产品页 + `/demo/index.html`；或浏览器 + Android App 同一房间。
