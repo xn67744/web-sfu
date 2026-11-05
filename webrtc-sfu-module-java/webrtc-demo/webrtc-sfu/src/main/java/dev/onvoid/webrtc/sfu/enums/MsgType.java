@@ -49,6 +49,9 @@ public enum MsgType {
     /** 保存 */
     recordStream,
 
+    /** 结束录制 **/
+    stopRecordStream,
+
     /** 播放文件 */
     playVideo,
 

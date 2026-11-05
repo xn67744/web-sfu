@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+		 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<groupId>com.mti.webrtc</groupId>
+	<artifactId>webrtc-sfu</artifactId>
+	<version>2.0.0-SNAPSHOT</version>
+	<packaging>pom</packaging>
+	<name>webrtc-sfu</name>
+	<description>
+		MTI WebRTC SFU product aggregator.
+		Modules share one reactor so sibling jars resolve without a prior install.
+		Spring Boot apps (server / sip-gateway-demo) still use spring-boot-starter-parent
+		as their Maven parent (single inheritance); being listed here is enough for a unified build.
+	</description>
+
+	<modules>
+		<module>webrtc-sfu-module-java/webrtc-sip-gateway</module>
+		<module>webrtc-sfu-module-java/webrtc-sfu-server</module>
+		<module>webrtc-sfu-module-java/webrtc-sip-gateway-demo</module>
+	</modules>
+
+	<properties>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+		<maven.compiler.release>17</maven.compiler.release>
+		<webrtc.version>0.20.0</webrtc.version>
+		<!-- Same version as this reactor so the server resolves the gateway from the reactor, not Central -->
+		<sip-gateway.version>${project.version}</sip-gateway.version>
+		<jain-sip.version>1.3.0-91</jain-sip.version>
+		<lombok.version>1.18.36</lombok.version>
+	</properties>
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>com.mti.webrtc</groupId>
+				<artifactId>webrtc-sip-gateway</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>dev.onvoid.webrtc</groupId>
+				<artifactId>webrtc-java</artifactId>
+				<version>${webrtc.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>dev.onvoid.webrtc</groupId>
+				<artifactId>webrtc-java-media</artifactId>
+				<version>${webrtc.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>javax.sip</groupId>
+				<artifactId>jain-sip-ri</artifactId>
+				<version>${jain-sip.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.projectlombok</groupId>
+				<artifactId>lombok</artifactId>
+				<version>${lombok.version}</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
+	<build>
+		<pluginManagement>
+			<plugins>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-compiler-plugin</artifactId>
+					<version>3.13.0</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-surefire-plugin</artifactId>
+					<version>3.5.2</version>
+				</plugin>
+				<plugin>
+					<groupId>org.codehaus.mojo</groupId>
+					<artifactId>build-helper-maven-plugin</artifactId>
+					<version>3.6.0</version>
+				</plugin>
+			</plugins>
+		</pluginManagement>
+	</build>
+</project>

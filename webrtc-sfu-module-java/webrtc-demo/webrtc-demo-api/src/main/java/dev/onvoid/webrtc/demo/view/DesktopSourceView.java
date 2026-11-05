@@ -16,7 +16,7 @@
 
 package dev.onvoid.webrtc.demo.view;
 
-import dev.onvoid.webrtc.media.video.desktop.DesktopFrame;
+import dev.onvoid.webrtc.media.video.VideoFrame;
 import dev.onvoid.webrtc.media.video.desktop.DesktopSource;
 import dev.onvoid.webrtc.media.video.desktop.DesktopSourceType;
 
@@ -26,7 +26,8 @@ public interface DesktopSourceView extends View {
 
 	void setDesktopSource(DesktopSource source);
 
-	void setDesktopFrame(DesktopFrame frame);
+	/** 0.20.0 DesktopCaptureCallback delivers VideoFrame (was DesktopFrame in 0.7). */
+	void setDesktopFrame(VideoFrame frame);
 
 	DesktopSourceType getDesktopSourceType();
 

@@ -67,8 +67,8 @@ public class StatsSkin extends SkinBase<Stats> {
 
 	private void setAudioCodecLabel(RTCStats codecStats, Label label) {
 		if (nonNull(codecStats)) {
-			String mimeType = codecStats.getMembers().get("mimeType").toString();
-			String clockRate = codecStats.getMembers().get("clockRate").toString();
+			String mimeType = codecStats.getAttributes().get("mimeType").toString();
+			String clockRate = codecStats.getAttributes().get("clockRate").toString();
 
 			label.setText(getCodecName(mimeType) + " @ " + clockRate + " Hz");
 		}
@@ -76,7 +76,7 @@ public class StatsSkin extends SkinBase<Stats> {
 
 	private void setVideoCodecLabel(RTCStats codecStats, Label label) {
 		if (nonNull(codecStats)) {
-			String mimeType = codecStats.getMembers().get("mimeType").toString();
+			String mimeType = codecStats.getAttributes().get("mimeType").toString();
 
 			label.setText(getCodecName(mimeType));
 		}
@@ -84,13 +84,13 @@ public class StatsSkin extends SkinBase<Stats> {
 
 	private void setVideoFrameLabel(RTCStats trackStats, RTCStats mediaStats, Label label) {
 		if (nonNull(trackStats)) {
-			String frameWidth = trackStats.getMembers().get("frameWidth").toString();
-			String frameHeight = trackStats.getMembers().get("frameHeight").toString();
+			String frameWidth = trackStats.getAttributes().get("frameWidth").toString();
+			String frameHeight = trackStats.getAttributes().get("frameHeight").toString();
 
 			String frameInfo = frameWidth + "x" + frameHeight;
 
 			if (nonNull(mediaStats)) {
-				String framesPerSecond = mediaStats.getMembers().get("framesPerSecond").toString();
+				String framesPerSecond = mediaStats.getAttributes().get("framesPerSecond").toString();
 				frameInfo += " @ " + framesPerSecond + " fps";
 			}
 
@@ -100,9 +100,9 @@ public class StatsSkin extends SkinBase<Stats> {
 
 	private void setCandidateValues(RTCStats candidateStats, Label[] labels) {
 		if (nonNull(candidateStats)) {
-			String protocol = candidateStats.getMembers().get("protocol").toString();
-			String ip = candidateStats.getMembers().get("ip").toString();
-			String port = candidateStats.getMembers().get("port").toString();
+			String protocol = candidateStats.getAttributes().get("protocol").toString();
+			String ip = candidateStats.getAttributes().get("ip").toString();
+			String port = candidateStats.getAttributes().get("port").toString();
 
 			labels[0].setText(protocol.toUpperCase());
 			labels[1].setText(ip + " : " + port);
@@ -111,9 +111,9 @@ public class StatsSkin extends SkinBase<Stats> {
 
 	private void setRtpValues(RTCStatsReport report, RTCStats stats,
 			Label[] audioLabels, Label[] videoLabels, boolean inbound) {
-		String mediaType = stats.getMembers().get("mediaType").toString();
-		Object codecId = stats.getMembers().get("codecId");
-		Object bytes = stats.getMembers().get(inbound ? "bytesReceived" : "bytesSent");
+		String mediaType = stats.getAttributes().get("mediaType").toString();
+		Object codecId = stats.getAttributes().get("codecId");
+		Object bytes = stats.getAttributes().get(inbound ? "bytesReceived" : "bytesSent");
 
 		RTCStats codecStats = nonNull(codecId) ?
 				report.getStats().get(codecId.toString()) :
@@ -124,8 +124,8 @@ public class StatsSkin extends SkinBase<Stats> {
 			setAudioCodecLabel(codecStats, audioLabels[inbound ? 2 : 3]);
 		}
 		else if (mediaType.equals("video")) {
-			Object trackId = stats.getMembers().get("trackId");
-			Object mediaSourceId = stats.getMembers().get("mediaSourceId");
+			Object trackId = stats.getAttributes().get("trackId");
+			Object mediaSourceId = stats.getAttributes().get("mediaSourceId");
 
 			RTCStats trackStats = nonNull(trackId) ?
 					report.getStats().get(trackId.toString()) :
@@ -246,8 +246,8 @@ public class StatsSkin extends SkinBase<Stats> {
 					setRtpValues(report, stats, audioLabels, videoLabels, false);
 				}
 				else if (stats.getType() == RTCStatsType.DATA_CHANNEL) {
-					Object bytesSent = stats.getMembers().get("bytesSent");
-					Object bytesReceived = stats.getMembers().get("bytesReceived");
+					Object bytesSent = stats.getAttributes().get("bytesSent");
+					Object bytesReceived = stats.getAttributes().get("bytesReceived");
 
 					setBytesLabel(bytesSent, dataSentBytesLabel);
 					setBytesLabel(bytesReceived, dataReceivedBytesLabel);

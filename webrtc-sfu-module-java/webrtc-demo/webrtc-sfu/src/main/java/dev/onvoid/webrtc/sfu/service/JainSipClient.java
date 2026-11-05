@@ -1,5 +1,7 @@
 package dev.onvoid.webrtc.sfu.service;
 
+import lombok.extern.slf4j.Slf4j;
+
 import javax.sip.*;
 import javax.sip.address.Address;
 import javax.sip.address.AddressFactory;
@@ -14,6 +16,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.TooManyListenersException;
 
+@Slf4j
 public class JainSipClient {
 
     private SipStack sipStack;
@@ -72,10 +75,10 @@ public class JainSipClient {
             sipProvider.addSipListener(listener);
 //			sipProvider = sipStack.createSipProvider(listeningponit_tcp);
 //			sipProvider.addSipListener(listener);
-            System.out.println("client init finished.");
+            log.info("client init finished.");
         } catch (PeerUnavailableException | TransportNotSupportedException | ObjectInUseException
                 | InvalidArgumentException | TooManyListenersException e) {
-            e.printStackTrace();
+            log.error("client init failed", e);
         }
     }
 
@@ -131,15 +134,16 @@ public class JainSipClient {
 //			ClientTransaction ctrans = sipProvider.getNewClientTransaction(request);
 //			ctrans.sendRequest();
         } catch (ParseException e) {
-            e.printStackTrace();
+            log.error("sendMessage ParseException", e);
         } catch (InvalidArgumentException e) {
-            e.printStackTrace();
+            log.error("sendMessage InvalidArgumentException", e);
         } catch (SipException e) {
-            e.printStackTrace();
+            log.error("sendMessage SipException", e);
         }
     }
 }
 
+@Slf4j
 class ClientListener implements SipListener{
     private AddressFactory addressFactory;
 
@@ -160,26 +164,26 @@ class ClientListener implements SipListener{
 
     @Override
     public void processRequest(RequestEvent requestEvent) {
-        System.out.println("processRequest执行");
+        log.debug("processRequest执行");
         Request request = requestEvent.getRequest();
         if(null == request) {
-            System.out.println("requestEvent.getRequest() is null.");
+            log.warn("requestEvent.getRequest() is null.");
             return ;
         }
 
-        System.out.println("request内容是\n"+request);
+        log.debug("request内容是\n{}", request);
     }
 
     @Override
     public void processResponse(ResponseEvent responseEvent) {
-        System.out.println("processResponse执行");
+        log.debug("processResponse执行");
         Response response = responseEvent.getResponse();
         if(null == response) {
-            System.out.println("response is null.");
+            log.warn("response is null.");
             return ;
         }
-        System.out.println("返回码:"+response.getStatusCode());
-        System.out.println("Response is :"+response);
+        log.debug("返回码:{}", response.getStatusCode());
+        log.debug("Response is :{}", response);
         WWWAuthenticateHeader wwwHeader = (WWWAuthenticateHeader) response.getHeader(WWWAuthenticateHeader.NAME);
         if(null != wwwHeader) {
             String realm = wwwHeader.getRealm();
@@ -232,10 +236,10 @@ class ClientListener implements SipListener{
                 aHeader.setAlgorithm("MD5");
                 request.addHeader(aHeader);
 
-                System.out.println(request);
+                log.debug("auth REGISTER request: {}", request);
                 sipProvider.sendRequest(request);
             } catch (ParseException | InvalidArgumentException | SipException e) {
-                e.printStackTrace();
+                log.error("processResponse auth REGISTER failed", e);
             }
 
         }
@@ -255,12 +259,12 @@ class ClientListener implements SipListener{
 
     @Override
     public void processTransactionTerminated(TransactionTerminatedEvent transactionTerminatedEvent) {
-        System.out.println("processTransactionTerminated执行");
+        log.debug("processTransactionTerminated执行");
     }
 
     @Override
     public void processDialogTerminated(DialogTerminatedEvent dialogTerminatedEvent) {
-        System.out.println("processDialogTerminated执行");
+        log.debug("processDialogTerminated执行");
     }
 
 }

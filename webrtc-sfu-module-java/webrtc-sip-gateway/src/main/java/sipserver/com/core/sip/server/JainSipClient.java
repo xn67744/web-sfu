@@ -23,9 +23,6 @@
 package sipserver.com.core.sip.server;
 
 
-import cn.hutool.core.collection.CollectionUtil;
-import cn.hutool.core.util.StrUtil;
-import com.google.common.collect.Lists;
 import gov.nist.javax.sip.ListeningPointImpl;
 import gov.nist.javax.sip.ResponseEventExt;
 import gov.nist.javax.sip.SipStackExt;
@@ -74,7 +71,7 @@ public class JainSipClient implements SipListener {
    // Register expiry in seconds
    private final int DEFAULT_REGISTER_EXPIRY_PERIOD = 3600;
    private final int DEFAULT_LOCAL_SIP_PORT = 5090;
-   private final int HEARTBEAT_INTERVAL = 30000;//心跳间隔
+   private final int HEARTBEAT_INTERVAL = 30;//心跳间隔（秒）
    // the registration refresh needs to happen sooner than expiry to make sure that the client has a registration at all times. Let's
    // set it to EXPIRY - 50 seconds. TODO: in the future we could randomize this so that for example it is between half the expiry
    // and full expiry (in this example, a random between [30, 60] seconds) to avoid having all android clients refreshing all at
@@ -90,6 +87,8 @@ public class JainSipClient implements SipListener {
    public SipProvider jainSipProvider;
    private String clientName;
    private String logPath;
+   // address passed to open(); the listening point binds to it
+   private String localIp;
    private String offerSdp;
    private String answerSdp;
 
@@ -105,6 +104,7 @@ public class JainSipClient implements SipListener {
    public void open(String ip, final HashMap<String, Object> configuration, final JainSipClientListener listener) {
       try {
          this.listener = listener;
+         this.localIp = ip;
          Properties prop = new Properties();
          prop.setProperty("javax.sip.STACK_NAME", clientName);
          prop.setProperty("javax.sip.IP_ADDRESS", ip);
@@ -231,17 +231,24 @@ public class JainSipClient implements SipListener {
          }
 
          try {
-            List<String> ips = getIPV4AllLocalHostIP("Intel(R) Wi-Fi 6 AX201 160MHz");
-            //List<String> ips = getIPV4AllLocalHostIP("TAP-Windows Adapter V9");
-            if(CollectionUtil.isNotEmpty(ips)){
-               jainSipListeningPoint = (ListeningPointImpl) jainSipStack.createListeningPoint(ips.get(0), port, transport);
+            List<String> ips = localIp != null && !localIp.isEmpty()
+                    ? Collections.singletonList(localIp)
+                    : getIPV4AllLocalHostIP("Intel(R) Wi-Fi 6 AX201 160MHz");
+            if (ips == null || ips.isEmpty()) {
+               throw new JainSipException(RCClient.ErrorCodes.ERROR_DEVICE_FAILED_TO_START_NETWORKING,
+                       "no local IP address to bind the SIP listening point to");
+            }
+            jainSipListeningPoint = (ListeningPointImpl) jainSipStack.createListeningPoint(ips.get(0), port, transport);
+            jainSipProvider = jainSipStack.createSipProvider(jainSipListeningPoint);
+            jainSipProvider.addSipListener(this);
+            jainSipMessageBuilder.initialize(jainSipFactory, jainSipProvider);
+            if (heartbeatTarget() != null) {
                heartService = Executors.newSingleThreadScheduledExecutor();
                heartService.scheduleAtFixedRate(heartbeatRunnable, HEARTBEAT_INTERVAL, HEARTBEAT_INTERVAL, TimeUnit.SECONDS);
-               jainSipProvider = jainSipStack.createSipProvider(jainSipListeningPoint);
-               jainSipProvider.addSipListener(this);
-               jainSipMessageBuilder.initialize(jainSipFactory, jainSipProvider);
             }
 
+         } catch (JainSipException e) {
+            throw e;
          } catch (Exception e) {
             // 99% this occurs is because the server signaling port is already taken
             e.printStackTrace();
@@ -253,13 +260,29 @@ public class JainSipClient implements SipListener {
       }
    }
 
+   // keep-alive towards the registrar ("sip:host:port" domain); none when registrar-less
+   private String[] heartbeatTarget() {
+      Object domain = configuration == null ? null : configuration.get(RCDevice.ParameterKeys.SIGNALING_DOMAIN);
+      if (domain == null || domain.toString().isEmpty()) {
+         return null;
+      }
+      String hostPort = domain.toString().replaceAll("^sips?:", "");
+      int colon = hostPort.lastIndexOf(':');
+      return colon > 0 ? new String[]{hostPort.substring(0, colon), hostPort.substring(colon + 1)}
+              : new String[]{hostPort, "5060"};
+   }
+
    private Runnable heartbeatRunnable = new Runnable() {
       @Override
       public void run() {
+         String[] target = heartbeatTarget();
+         if (target == null) {
+            return;
+         }
          try {
-            jainSipListeningPoint.sendHeartbeat("192.168.11.100",5060);
-         } catch (IOException e) {
-            e.printStackTrace();
+            jainSipListeningPoint.sendHeartbeat(target[0], Integer.parseInt(target[1]));
+         } catch (IOException | NumberFormatException e) {
+            log.warn("SIP heartbeat to " + target[0] + ":" + target[1] + " failed: " + e);
          }
       }
    };
@@ -267,6 +290,10 @@ public class JainSipClient implements SipListener {
    // Release JAIN networking facilities
    public void jainSipClientUnbind() throws JainSipException {
       log.info("unbind()");
+      if (heartService != null) {
+         heartService.shutdownNow();
+         heartService = null;
+      }
       if (jainSipListeningPoint != null) {
          try {
             jainSipProvider.removeSipListener(this);
@@ -624,13 +651,14 @@ public class JainSipClient implements SipListener {
                   }
                }
             }
-         if(StrUtil.isNotBlank(networkName) ){
-            return Lists.newArrayList(netWorkInterfaces.get(networkName));
+         if (networkName != null && !networkName.trim().isEmpty()) {
+            String matched = netWorkInterfaces.get(networkName);
+            return matched == null ? Collections.emptyList() : Collections.singletonList(matched);
          }
       } catch (SocketException e) {
          e.printStackTrace();
       }
-      return Lists.newArrayList(netWorkInterfaces.values());
+      return new ArrayList<>(netWorkInterfaces.values());
    }
 
    private void updateViaReceivedAndRport(ViaHeader viaHeader) {

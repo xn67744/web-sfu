@@ -20,19 +20,22 @@ import static java.util.Objects.isNull;
 
 import dev.onvoid.webrtc.demo.javafx.control.DesktopSourceView;
 import dev.onvoid.webrtc.demo.javafx.util.FxUtils;
-import dev.onvoid.webrtc.media.video.desktop.DesktopFrame;
+import dev.onvoid.webrtc.media.FourCC;
+import dev.onvoid.webrtc.media.video.VideoBufferConverter;
+import dev.onvoid.webrtc.media.video.VideoFrame;
+import dev.onvoid.webrtc.media.video.VideoFrameBuffer;
 
 import java.nio.ByteBuffer;
 
+import javafx.scene.control.SkinBase;
 import javafx.scene.control.Tooltip;
-import javafx.scene.control.skin.ButtonSkin;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelBuffer;
 import javafx.scene.image.WritableImage;
 import javafx.scene.image.WritablePixelFormat;
 import javafx.scene.layout.StackPane;
 
-public class DesktopSourceViewSkin extends ButtonSkin {
+public class DesktopSourceViewSkin extends SkinBase<DesktopSourceView> {
 
 	private ImageView imageView;
 
@@ -41,11 +44,6 @@ public class DesktopSourceViewSkin extends ButtonSkin {
 	private ByteBuffer byteBuffer;
 
 
-	/**
-	 * Creates a new DesktopSourceViewSkin.
-	 *
-	 * @param control The control for which this Skin should attach to.
-	 */
 	public DesktopSourceViewSkin(DesktopSourceView control) {
 		super(control);
 
@@ -59,27 +57,24 @@ public class DesktopSourceViewSkin extends ButtonSkin {
 		super.dispose();
 	}
 
-	public void setDesktopFrame(DesktopFrame frame) {
-		ByteBuffer buffer = frame.buffer;
-
-		int width = frame.frameSize.width;
-		int height = frame.frameSize.height;
-
-		int bufferSize = buffer.capacity();
-		int rectBufferSize = (width + 8) * height * 4;
-
-		width += (bufferSize != rectBufferSize) ? 0 : 8;
+	/** 0.20.0: desktop capture callback delivers VideoFrame. */
+	public void setDesktopFrame(VideoFrame frame) {
+		if (frame == null || frame.buffer == null) {
+			return;
+		}
+		VideoFrameBuffer buffer = frame.buffer;
+		int width = buffer.getWidth();
+		int height = buffer.getHeight();
 
 		if (isNull(pixelBuffer) || pixelBuffer.getWidth() != width || pixelBuffer.getHeight() != height) {
-			byteBuffer = ByteBuffer.allocate(bufferSize);
+			byteBuffer = ByteBuffer.allocate(width * height * 4);
 			pixelBuffer = new PixelBuffer<>(width, height, byteBuffer, WritablePixelFormat.getByteBgraPreInstance());
 
 			imageView.setImage(new WritableImage(pixelBuffer));
 		}
 
 		try {
-			byteBuffer.put(buffer);
-			byteBuffer.clear();
+			VideoBufferConverter.convertFromI420(buffer, byteBuffer, FourCC.ARGB);
 		}
 		catch (Exception e) {
 			e.printStackTrace();

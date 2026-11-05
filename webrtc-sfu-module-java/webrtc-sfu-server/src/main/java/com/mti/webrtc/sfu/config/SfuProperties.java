@@ -1,0 +1,551 @@
+package com.mti.webrtc.sfu.config;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@ConfigurationProperties(prefix = "sfu")
+public class SfuProperties {
+
+	private final Ice ice = new Ice();
+	private final Codecs codecs = new Codecs();
+	private final Publisher publisher = new Publisher();
+	private final Subscriber subscriber = new Subscriber();
+	private final Forwarding forwarding = new Forwarding();
+	private final Session session = new Session();
+	private final Speaker speaker = new Speaker();
+	private final Recording recording = new Recording();
+	private final Ingest ingest = new Ingest();
+	private final Motion motion = new Motion();
+	private final Auth auth = new Auth();
+
+	public Ice getIce() {
+		return ice;
+	}
+
+	public Codecs getCodecs() {
+		return codecs;
+	}
+
+	public Publisher getPublisher() {
+		return publisher;
+	}
+
+	public Subscriber getSubscriber() {
+		return subscriber;
+	}
+
+	public Forwarding getForwarding() {
+		return forwarding;
+	}
+
+	public Session getSession() {
+		return session;
+	}
+
+	public Speaker getSpeaker() {
+		return speaker;
+	}
+
+	public Recording getRecording() {
+		return recording;
+	}
+
+	public Ingest getIngest() {
+		return ingest;
+	}
+
+	public Motion getMotion() {
+		return motion;
+	}
+
+	public Auth getAuth() {
+		return auth;
+	}
+
+	public static class IceServer {
+		private List<String> urls = new ArrayList<>();
+		private String username;
+		private String credential;
+
+		public List<String> getUrls() {
+			return urls;
+		}
+
+		public void setUrls(List<String> urls) {
+			this.urls = urls;
+		}
+
+		public String getUsername() {
+			return username;
+		}
+
+		public void setUsername(String username) {
+			this.username = username;
+		}
+
+		public String getCredential() {
+			return credential;
+		}
+
+		public void setCredential(String credential) {
+			this.credential = credential;
+		}
+	}
+
+	public static class Ice {
+		/** ICE servers used by the server-side peer connections. */
+		private List<IceServer> servers = new ArrayList<>();
+		/** ICE servers handed to clients on join; falls back to {@link #servers} when empty. */
+		private List<IceServer> clientServers = new ArrayList<>();
+		private int minPort;
+		private int maxPort;
+		/** Public address that replaces private host candidate addresses (1:1 NAT, cloud VMs). */
+		private String announcedIp;
+		private boolean disableTcp;
+		private boolean enableIpv6;
+
+		public List<IceServer> getServers() {
+			return servers;
+		}
+
+		public void setServers(List<IceServer> servers) {
+			this.servers = servers;
+		}
+
+		public List<IceServer> getClientServers() {
+			return clientServers;
+		}
+
+		public void setClientServers(List<IceServer> clientServers) {
+			this.clientServers = clientServers;
+		}
+
+		public int getMinPort() {
+			return minPort;
+		}
+
+		public void setMinPort(int minPort) {
+			this.minPort = minPort;
+		}
+
+		public int getMaxPort() {
+			return maxPort;
+		}
+
+		public void setMaxPort(int maxPort) {
+			this.maxPort = maxPort;
+		}
+
+		public String getAnnouncedIp() {
+			return announcedIp;
+		}
+
+		public void setAnnouncedIp(String announcedIp) {
+			this.announcedIp = announcedIp;
+		}
+
+		public boolean isDisableTcp() {
+			return disableTcp;
+		}
+
+		public void setDisableTcp(boolean disableTcp) {
+			this.disableTcp = disableTcp;
+		}
+
+		public boolean isEnableIpv6() {
+			return enableIpv6;
+		}
+
+		public void setEnableIpv6(boolean enableIpv6) {
+			this.enableIpv6 = enableIpv6;
+		}
+	}
+
+	public static class Codecs {
+		/** Video codecs accepted from publishers, in order of preference. */
+		private List<String> video = new ArrayList<>(List.of("VP8", "H264", "AV1"));
+		/**
+		 * Audio codecs offered to subscribers, in order of preference. The publisher's codec is moved to the front
+		 * so matching subscribers are forwarded; the rest are fallbacks the slot transcodes into (for example a SIP
+		 * peer that only accepts PCMU).
+		 */
+		private List<String> audio = new ArrayList<>(List.of("opus", "PCMU", "PCMA", "G722"));
+		private boolean hardwareAcceleration;
+		private Map<String, String> fieldTrials = new LinkedHashMap<>();
+
+		public List<String> getVideo() {
+			return video;
+		}
+
+		public void setVideo(List<String> video) {
+			this.video = video;
+		}
+
+		public List<String> getAudio() {
+			return audio;
+		}
+
+		public void setAudio(List<String> audio) {
+			this.audio = audio;
+		}
+
+		public boolean isHardwareAcceleration() {
+			return hardwareAcceleration;
+		}
+
+		public void setHardwareAcceleration(boolean hardwareAcceleration) {
+			this.hardwareAcceleration = hardwareAcceleration;
+		}
+
+		public Map<String, String> getFieldTrials() {
+			return fieldTrials;
+		}
+
+		public void setFieldTrials(Map<String, String> fieldTrials) {
+			this.fieldTrials = fieldTrials;
+		}
+	}
+
+	public static class Publisher {
+		/** Upper bound for each published video track, signalled to the client with b=AS (0 = unlimited). */
+		private int maxVideoBitrateKbps = 2500;
+		private int maxAudioBitrateKbps = 0;
+		private int maxTracksPerPeer = 8;
+
+		public int getMaxVideoBitrateKbps() {
+			return maxVideoBitrateKbps;
+		}
+
+		public void setMaxVideoBitrateKbps(int maxVideoBitrateKbps) {
+			this.maxVideoBitrateKbps = maxVideoBitrateKbps;
+		}
+
+		public int getMaxAudioBitrateKbps() {
+			return maxAudioBitrateKbps;
+		}
+
+		public void setMaxAudioBitrateKbps(int maxAudioBitrateKbps) {
+			this.maxAudioBitrateKbps = maxAudioBitrateKbps;
+		}
+
+		public int getMaxTracksPerPeer() {
+			return maxTracksPerPeer;
+		}
+
+		public void setMaxTracksPerPeer(int maxTracksPerPeer) {
+			this.maxTracksPerPeer = maxTracksPerPeer;
+		}
+	}
+
+	public static class Subscriber {
+		private boolean autoSubscribe = true;
+		private Duration negotiationTimeout = Duration.ofSeconds(10);
+		/**
+		 * Switch a congested subscriber from forwarding to a server-side transcode at a lower bitrate, and back
+		 * once its link recovers.
+		 */
+		private boolean adaptiveTranscode = true;
+		private int transcodeMinBitrateKbps = 150;
+		/** Seconds of sustained congestion before stepping down, and of headroom before stepping back up. */
+		private int downgradeAfterSeconds = 4;
+		private int upgradeAfterSeconds = 12;
+
+		public boolean isAutoSubscribe() {
+			return autoSubscribe;
+		}
+
+		public void setAutoSubscribe(boolean autoSubscribe) {
+			this.autoSubscribe = autoSubscribe;
+		}
+
+		public Duration getNegotiationTimeout() {
+			return negotiationTimeout;
+		}
+
+		public void setNegotiationTimeout(Duration negotiationTimeout) {
+			this.negotiationTimeout = negotiationTimeout;
+		}
+
+		public boolean isAdaptiveTranscode() {
+			return adaptiveTranscode;
+		}
+
+		public void setAdaptiveTranscode(boolean adaptiveTranscode) {
+			this.adaptiveTranscode = adaptiveTranscode;
+		}
+
+		public int getTranscodeMinBitrateKbps() {
+			return transcodeMinBitrateKbps;
+		}
+
+		public void setTranscodeMinBitrateKbps(int transcodeMinBitrateKbps) {
+			this.transcodeMinBitrateKbps = transcodeMinBitrateKbps;
+		}
+
+		public int getDowngradeAfterSeconds() {
+			return downgradeAfterSeconds;
+		}
+
+		public void setDowngradeAfterSeconds(int downgradeAfterSeconds) {
+			this.downgradeAfterSeconds = downgradeAfterSeconds;
+		}
+
+		public int getUpgradeAfterSeconds() {
+			return upgradeAfterSeconds;
+		}
+
+		public void setUpgradeAfterSeconds(int upgradeAfterSeconds) {
+			this.upgradeAfterSeconds = upgradeAfterSeconds;
+		}
+	}
+
+	public static class Forwarding {
+		/** Minimum spacing of key frame requests sent to one publisher track. */
+		private Duration keyFrameMinInterval = Duration.ofMillis(500);
+
+		public Duration getKeyFrameMinInterval() {
+			return keyFrameMinInterval;
+		}
+
+		public void setKeyFrameMinInterval(Duration keyFrameMinInterval) {
+			this.keyFrameMinInterval = keyFrameMinInterval;
+		}
+	}
+
+	public static class Session {
+		/** WebSocket sessions without any message (including ping) for this long are closed. */
+		private Duration idleTimeout = Duration.ofSeconds(45);
+		/** A peer connection that stays DISCONNECTED this long is treated as failed. */
+		private Duration disconnectTimeout = Duration.ofSeconds(10);
+		private int maxPeersPerRoom = 100;
+		private int maxRooms = 1000;
+
+		public Duration getIdleTimeout() {
+			return idleTimeout;
+		}
+
+		public void setIdleTimeout(Duration idleTimeout) {
+			this.idleTimeout = idleTimeout;
+		}
+
+		public Duration getDisconnectTimeout() {
+			return disconnectTimeout;
+		}
+
+		public void setDisconnectTimeout(Duration disconnectTimeout) {
+			this.disconnectTimeout = disconnectTimeout;
+		}
+
+		public int getMaxPeersPerRoom() {
+			return maxPeersPerRoom;
+		}
+
+		public void setMaxPeersPerRoom(int maxPeersPerRoom) {
+			this.maxPeersPerRoom = maxPeersPerRoom;
+		}
+
+		public int getMaxRooms() {
+			return maxRooms;
+		}
+
+		public void setMaxRooms(int maxRooms) {
+			this.maxRooms = maxRooms;
+		}
+	}
+
+	public static class Speaker {
+		private boolean enabled = true;
+		private Duration interval = Duration.ofMillis(300);
+		/** Audio level in -dBov (0 loudest, 127 silence); quieter tracks are ignored. */
+		private int threshold = 50;
+		/** Minimum time a speaker stays active before another one may take over. */
+		private Duration hold = Duration.ofMillis(1500);
+
+		public boolean isEnabled() {
+			return enabled;
+		}
+
+		public void setEnabled(boolean enabled) {
+			this.enabled = enabled;
+		}
+
+		public Duration getInterval() {
+			return interval;
+		}
+
+		public void setInterval(Duration interval) {
+			this.interval = interval;
+		}
+
+		public int getThreshold() {
+			return threshold;
+		}
+
+		public void setThreshold(int threshold) {
+			this.threshold = threshold;
+		}
+
+		public Duration getHold() {
+			return hold;
+		}
+
+		public void setHold(Duration hold) {
+			this.hold = hold;
+		}
+	}
+
+	public static class Recording {
+		private String dir = "recordings";
+		/** Container: mkv (any codec), webm (VP8/VP9/AV1 + Opus) or mp4 (no VP8; falls back to mkv). */
+		private String format = "mkv";
+
+		public String getDir() {
+			return dir;
+		}
+
+		public void setDir(String dir) {
+			this.dir = dir;
+		}
+
+		public String getFormat() {
+			return format;
+		}
+
+		public void setFormat(String format) {
+			this.format = format;
+		}
+	}
+
+	public static class Ingest {
+		private Duration openTimeout = Duration.ofSeconds(10);
+		private boolean hardwareDecoding;
+		/** Codec the ingested media is encoded with once, before being forwarded; defaults to the first video codec. */
+		private String videoCodec;
+		/** Local directory that file ingest paths are resolved against; URLs (rtsp://, http://) are passed through. */
+		private String mediaDir = "media";
+		/**
+		 * Optional path to a system FFmpeg binary that includes RTMP (e.g. {@code ffmpeg} on PATH, or an absolute
+		 * path). When set, {@code rtmp://} / {@code rtmps://} ingest is remuxed to local HLS for MediaFileSource.
+		 * Empty = RTMP only works via HTTP-FLV/HLS fallbacks.
+		 */
+		private String ffmpegPath = "";
+
+		public Duration getOpenTimeout() {
+			return openTimeout;
+		}
+
+		public void setOpenTimeout(Duration openTimeout) {
+			this.openTimeout = openTimeout;
+		}
+
+		public boolean isHardwareDecoding() {
+			return hardwareDecoding;
+		}
+
+		public void setHardwareDecoding(boolean hardwareDecoding) {
+			this.hardwareDecoding = hardwareDecoding;
+		}
+
+		public String getVideoCodec() {
+			return videoCodec;
+		}
+
+		public void setVideoCodec(String videoCodec) {
+			this.videoCodec = videoCodec;
+		}
+
+		public String getMediaDir() {
+			return mediaDir;
+		}
+
+		public void setMediaDir(String mediaDir) {
+			this.mediaDir = mediaDir;
+		}
+
+		public String getFfmpegPath() {
+			return ffmpegPath;
+		}
+
+		public void setFfmpegPath(String ffmpegPath) {
+			this.ffmpegPath = ffmpegPath;
+		}
+	}
+
+	public static class Motion {
+		private boolean enabled;
+		/** Frames analysed per second per track. */
+		private double sampleFps = 2;
+		/** Mean absolute luma difference (0-255) on the downscaled grid that counts as motion. */
+		private double threshold = 12;
+		private Duration cooldown = Duration.ofSeconds(5);
+
+		public boolean isEnabled() {
+			return enabled;
+		}
+
+		public void setEnabled(boolean enabled) {
+			this.enabled = enabled;
+		}
+
+		public double getSampleFps() {
+			return sampleFps;
+		}
+
+		public void setSampleFps(double sampleFps) {
+			this.sampleFps = sampleFps;
+		}
+
+		public double getThreshold() {
+			return threshold;
+		}
+
+		public void setThreshold(double threshold) {
+			this.threshold = threshold;
+		}
+
+		public Duration getCooldown() {
+			return cooldown;
+		}
+
+		public void setCooldown(Duration cooldown) {
+			this.cooldown = cooldown;
+		}
+	}
+
+	public static class Auth {
+		/** HMAC secret for join tokens; authentication is off when empty. */
+		private String secret = "";
+		/** Key required in the X-Api-Key header for the admin REST API; open when empty. */
+		private String apiKey = "";
+		private Duration tokenTtl = Duration.ofHours(12);
+
+		public String getSecret() {
+			return secret;
+		}
+
+		public void setSecret(String secret) {
+			this.secret = secret;
+		}
+
+		public String getApiKey() {
+			return apiKey;
+		}
+
+		public void setApiKey(String apiKey) {
+			this.apiKey = apiKey;
+		}
+
+		public Duration getTokenTtl() {
+			return tokenTtl;
+		}
+
+		public void setTokenTtl(Duration tokenTtl) {
+			this.tokenTtl = tokenTtl;
+		}
+	}
+}

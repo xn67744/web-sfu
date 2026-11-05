@@ -5,7 +5,7 @@ import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.demo.config.Configuration;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
 import dev.onvoid.webrtc.media.video.VideoTrack;
-import dev.onvoid.webrtc.media.video.file.FileVideoSource;
+import dev.onvoid.webrtc.media.video.CustomVideoSource;
 import dev.onvoid.webrtc.sfu.WebrtcSfuApplication;
 import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.net.EndPointClient;
@@ -52,7 +52,7 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
     public void parseCandidate(String sClientId, String tClientId, RTCIceCandidate candidate, int type) {
         if(type == NewContact.PeerConnectionDirect.RECIVE.getType()) {
             EndPointClient client = signalHandle.getClientById(sClientId);
-            client.getRecivePeerConnection(). addIceCandidate(candidate);
+            client.getRecivePeerConnection().addIceCandidate(candidate);
         } else if(type == NewContact.PeerConnectionDirect.SEND.getType()){
             NewPeerConnectionClient peerConnectionClient = signalHandle.getSendPeerConnectionClient(sClientId, tClientId);
             if(null != peerConnectionClient){
@@ -177,6 +177,12 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
             String trackId = sendPeerConnectionClient.getNewContact().getSrcClientId()  + "@" +  source.getTrack().getId();
             if(source.getTrack().isEnabled() && !sendTrackIds.contains(trackId)){
                 log.debug("======>" + source.getTrack ().getId() + ";" + source.getTrack().getState() + ";" + source.getTrack().getKind() + ";" + source.getTrack().isEnabled());
+//                if(source.getTrack().getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)){
+//                    sendPeerConnectionClient.getPeerConnectionFactory().createVideoTrack();
+//                    VideoTrack = source.getTrack();
+//                }else if(source.getTrack().getKind().equals(MediaStreamTrack.AUDIO_TRACK_KIND)){
+//                    source.getTrack(), List.of(trackId)
+//                }
                 recPeerConnectionClient.getRTCPeerConnection().addTrack(source.getTrack(), List.of(trackId));
             }
         }
@@ -430,7 +436,8 @@ public class Client2PeerConnectionServiceImpl implements Client2PeerConnectionSe
                                     // 创建并添加一个新的 VideoTrack
                                     String videoTrackId = client.getClientId()+"@"+pc.getNewContact().getSrcClientId()+"-"+pc.getNewContact().getToClientId()+"-"+new Date().getTime();
                                     PeerConnectionFactory factory = pc.getPeerConnectionFactory();
-                                    FileVideoSource fileVideoSource = new FileVideoSource();
+                                    // 0.20.0: FileVideoSource (0.7 fork) → CustomVideoSource; frames pushed by MP4TrackSender
+                                    CustomVideoSource fileVideoSource = new CustomVideoSource();
                                     senders.add(factory.createVideoTrack(videoTrackId, fileVideoSource));
                                 }
 

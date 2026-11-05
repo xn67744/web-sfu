@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+		 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<!-- Spring Boot parent for plugin/dependency management; product versions come from the reactor root BOM via import below. -->
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>3.4.1</version>
+		<relativePath/>
+	</parent>
+
+	<groupId>com.mti.webrtc</groupId>
+	<artifactId>webrtc-sfu-server</artifactId>
+	<version>2.0.0-SNAPSHOT</version>
+	<name>webrtc-sfu-server</name>
+	<description>SFU media server built on webrtc-java 0.20.0</description>
+
+	<properties>
+		<java.version>17</java.version>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<webrtc.version>0.20.0</webrtc.version>
+		<sip-gateway.version>2.0.0-SNAPSHOT</sip-gateway.version>
+		<!-- Overridden by the OS profiles below; picks the natives of webrtc-java-media. -->
+		<platform.classifier>windows-x86_64</platform.classifier>
+		<test.excludedGroups></test.excludedGroups>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-web</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-websocket</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-configuration-processor</artifactId>
+			<optional>true</optional>
+		</dependency>
+
+		<dependency>
+			<groupId>dev.onvoid.webrtc</groupId>
+			<artifactId>webrtc-java</artifactId>
+			<version>${webrtc.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>dev.onvoid.webrtc</groupId>
+			<artifactId>webrtc-java-media</artifactId>
+			<version>${webrtc.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>dev.onvoid.webrtc</groupId>
+			<artifactId>webrtc-java-media</artifactId>
+			<version>${webrtc.version}</version>
+			<classifier>${platform.classifier}</classifier>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<!-- Native WebRTC tests start real peer connections; keep them in one JVM, one at a time. -->
+					<forkCount>1</forkCount>
+					<reuseForks>true</reuseForks>
+					<excludedGroups>${test.excludedGroups}</excludedGroups>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+
+	<profiles>
+		<profile>
+			<id>windows-x86_64</id>
+			<activation>
+				<os>
+					<family>windows</family>
+					<arch>amd64</arch>
+				</os>
+			</activation>
+			<properties>
+				<platform.classifier>windows-x86_64</platform.classifier>
+			</properties>
+		</profile>
+		<profile>
+			<id>linux-x86_64</id>
+			<activation>
+				<os>
+					<family>unix</family>
+					<name>Linux</name>
+					<arch>amd64</arch>
+				</os>
+			</activation>
+			<properties>
+				<platform.classifier>linux-x86_64</platform.classifier>
+			</properties>
+		</profile>
+		<profile>
+			<id>linux-aarch64</id>
+			<activation>
+				<os>
+					<family>unix</family>
+					<name>Linux</name>
+					<arch>aarch64</arch>
+				</os>
+			</activation>
+			<properties>
+				<platform.classifier>linux-aarch64</platform.classifier>
+			</properties>
+		</profile>
+		<profile>
+			<id>macos-aarch64</id>
+			<activation>
+				<os>
+					<family>mac</family>
+					<arch>aarch64</arch>
+				</os>
+			</activation>
+			<properties>
+				<platform.classifier>macos-aarch64</platform.classifier>
+			</properties>
+		</profile>
+
+		<!--
+			SIP bridge. Active unless -DskipSip.
+			Build from the repository root so the reactor installs webrtc-sip-gateway first:
+			  mvn -DskipTests package
+			Or from this module after the gateway is already in the local repo.
+		-->
+		<profile>
+			<id>sip</id>
+			<activation>
+				<property>
+					<name>!skipSip</name>
+				</property>
+			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>com.mti.webrtc</groupId>
+					<artifactId>webrtc-sip-gateway</artifactId>
+					<version>${sip-gateway.version}</version>
+				</dependency>
+				<!-- JAIN-SIP RI still logs through the log4j 1 API -->
+				<dependency>
+					<groupId>org.slf4j</groupId>
+					<artifactId>log4j-over-slf4j</artifactId>
+				</dependency>
+			</dependencies>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.codehaus.mojo</groupId>
+						<artifactId>build-helper-maven-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>add-sip-sources</id>
+								<phase>generate-sources</phase>
+								<goals>
+									<goal>add-source</goal>
+								</goals>
+								<configuration>
+									<sources>
+										<source>src/sip/java</source>
+									</sources>
+								</configuration>
+							</execution>
+							<execution>
+								<id>add-sip-test-sources</id>
+								<phase>generate-test-sources</phase>
+								<goals>
+									<goal>add-test-source</goal>
+								</goals>
+								<configuration>
+									<sources>
+										<source>src/sip-test/java</source>
+									</sources>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+
+		<profile>
+			<id>no-native-tests</id>
+			<properties>
+				<test.excludedGroups>native</test.excludedGroups>
+			</properties>
+		</profile>
+	</profiles>
+</project>

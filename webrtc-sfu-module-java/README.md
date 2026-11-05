@@ -1,71 +1,29 @@
-[![](https://github.com/devopvoid/webrtc-java/workflows/Maven%20CI/badge.svg)](https://github.com/devopvoid/webrtc-java/actions)
-[![](https://img.shields.io/maven-central/v/dev.onvoid.webrtc/webrtc-java.svg?label=Maven%20Central&logo=apache-maven)](https://search.maven.org/search?q=g:%22dev.onvoid.webrtc%22%20AND%20a:%22webrtc-java%22)
+# webrtc-sfu-module-java
 
-## webrtc-java
+Java 侧模块，统一使用 **webrtc-java / webrtc-java-media 0.20.0**（Maven Central）。
 
-Java native interface implementation based on the free, open [WebRTC](https://webrtc.org) project. The goal of this project is to enable development of RTC applications for desktop platforms running Java. This project wraps the [WebRTC Native API](https://webrtc.github.io/webrtc-org/native-code/native-apis) and is similar to the [JS API](https://w3c.github.io/webrtc-pc).
+| 子目录 | 角色 | 文档 |
+|---|---|---|
+| **webrtc-sfu-server** | 现行 SFU 2.0 | [docs/README.md](webrtc-sfu-server/docs/README.md) |
+| **webrtc-sip-gateway** | SIP 信令库 | [README.md](webrtc-sip-gateway/README.md) |
+| webrtc-sip-gateway-demo | 网关独立演示 | [README.md](webrtc-sip-gateway-demo/README.md) |
+| webrtc-demo | 历史 SFU / JavaFX（已用 0.20.0，非产品路径） | [webrtc-demo/README.md](webrtc-demo/README.md) |
+| easysip-master | JAIN-SIP 上游参考 | [easysip-master/README.md](easysip-master/README.md) |
 
-```xml
-<dependency>
-    <groupId>dev.onvoid.webrtc</groupId>
-    <artifactId>webrtc-java</artifactId>
-    <version>0.6.0</version>
-</dependency>
+仓库总览与操作手册：
+
+- [../../README.md](../../README.md)
+- [../../docs/OPERATION.md](../../docs/OPERATION.md)
+
+## 构建
+
+```bash
+# 产品（仓库根）：gateway + server + sip-demo
+mvn -DskipTests package
+
+# 本目录：上述 + webrtc-demo
+cd webrtc-sfu-module-java
+mvn -DskipTests package
 ```
 
-### Supported Platforms
-Maven Central artifacts contain native libraries that can be loaded on the following platforms:
-
-<table>
-  <tr>
-    <td>Linux</td>
-    <td>x86_64</td>
-  </tr>
-  <tr>
-    <td>macOS</td>
-    <td>x86_64</td>
-  </tr>
-  <tr>
-    <td>Windows</td>
-    <td>x86_64</td>
-  </tr>
-</table>
-
-The native libraries were build with WebRTC branch M97/4692.
-
-### Build Notes
-
-In order to build the native code, be sure to install the prerequisite software (follow the links):
-
-**Note**: You don't have to install the Depot Tools, the build script will do that for you.
-
-<table>
-  <tr>
-    <td>Linux</td>
-    <td><a href="https://webrtc.googlesource.com/src/+/refs/heads/master/docs/native-code/development/prerequisite-sw/index.md#linux-ubuntu_debian">Debian & Ubuntu</a>, <a href="https://chromium.googlesource.com/chromium/src/+/master/docs/linux/build_instructions.md#notes">other distros</a></td>
-  </tr>
-  <tr>
-    <td>macOS</td>
-    <td>Xcode 9 or higher</td>
-  </tr>
-  <tr>
-    <td>Windows</td>
-    <td><a href="https://chromium.googlesource.com/chromium/src/+/master/docs/windows_build_instructions.md#visual-studio">Visual Studio</a></td>
-  </tr>
-</table>
-
-Assuming you have all the prerequisites installed for your OS, run:
-
-```
-mvn install
-```
-
-On the first run, the WebRTC source tree will be loaded into the `/<user home>/webrtc` directory. This will take a while and require about 12 GB of disk space.
-
-#### Build Parameters
-
-| Parameter          | Description                                            | Default Value               |
-| ------------------ | ------------------------------------------------------ |-----------------------------|
-| webrtc.branch      | The WebRTC branch to checkout.                         | branch-heads/4692           |
-| webrtc.src.dir     | The absolute checkout path for the WebRTC source tree. | /\<user_home\>/webrtc       |
-| webrtc.install.dir | The install path for the compiled WebRTC library. Is also used to link against a pre-compiled WebRTC library to reduce build time. | /\<user_home\>/webrtc/build |
+Native 由 `webrtc-java-media` 的 platform classifier 提供（如 `windows-x86_64`）。

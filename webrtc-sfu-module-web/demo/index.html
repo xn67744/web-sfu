@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>MTI SFU 演示</title>
+	<style>
+		:root { --bg: #0f1419; --panel: #1a2129; --line: #2a333d; --text: #d8dee6; --muted: #8b96a3; --accent: #3d8bfd; --speak: #2fbf71; --warn: #e5a50a; }
+		* { box-sizing: border-box; }
+		body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); }
+		header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+		header h1 { font-size: 16px; margin: 0 12px 0 0; }
+		input, select, button { font: inherit; color: var(--text); background: #11171d; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+		button { cursor: pointer; background: #222c36; }
+		button:hover:not(:disabled) { border-color: var(--accent); }
+		button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+		button:disabled { opacity: .45; cursor: default; }
+		main { display: grid; grid-template-columns: 1fr 340px; height: calc(100vh - 54px); }
+		#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); grid-auto-rows: min-content; gap: 10px; padding: 12px; overflow: auto; }
+		.tile { position: relative; background: #000; border: 2px solid transparent; border-radius: 8px; overflow: hidden; aspect-ratio: 16 / 9; }
+		.tile.speaking { border-color: var(--speak); }
+		.tile video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+		.tile .label { position: absolute; left: 8px; top: 6px; padding: 1px 8px; border-radius: 4px; background: rgba(0,0,0,.6); font-size: 12px; }
+		.tile .info { position: absolute; right: 8px; top: 6px; padding: 1px 8px; border-radius: 4px; background: rgba(0,0,0,.6); font-size: 12px; color: var(--muted); }
+		.tile .bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 6px; background: linear-gradient(transparent, rgba(0,0,0,.75)); opacity: 0; transition: opacity .15s; }
+		.tile:hover .bar { opacity: 1; }
+		.tile .bar button, .tile .bar select { padding: 2px 7px; font-size: 12px; }
+		aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+		aside section { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+		aside h2 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+		.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+		.row input { flex: 1; min-width: 0; }
+		#peers div { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; }
+		#peers .kind { color: var(--muted); font-size: 12px; }
+		#chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+		#chatLog { flex: 1; overflow: auto; font-size: 13px; }
+		#chatLog .sys { color: var(--muted); }
+		#stats { max-height: 160px; overflow: auto; font: 11px/1.4 ui-monospace, Consolas, monospace; white-space: pre; color: var(--muted); }
+		#snap { max-width: 100%; border-radius: 6px; display: none; margin-top: 6px; }
+		.status { color: var(--muted); }
+		.status.ok { color: var(--speak); }
+		.status.bad { color: var(--warn); }
+	</style>
+</head>
+<body>
+<header>
+	<h1>MTI SFU</h1>
+	<input id="room" placeholder="房间" value="demo" size="10">
+	<input id="name" placeholder="昵称" size="10">
+	<input id="token" placeholder="token（可选）" size="14">
+	<button id="join">加入</button>
+	<button id="leave" disabled>离开</button>
+	<span style="width:12px"></span>
+	<button id="cam" disabled>摄像头</button>
+	<button id="mic" disabled>麦克风</button>
+	<button id="screen" disabled>共享屏幕</button>
+	<select id="codecHint" title="发布码率上限">
+		<option value="2500">2.5 Mbps</option>
+		<option value="1200">1.2 Mbps</option>
+		<option value="600">600 kbps</option>
+	</select>
+	<button id="record" disabled>录制房间</button>
+	<span id="status" class="status">未连接</span>
+</header>
+<main>
+	<div id="grid"></div>
+	<aside>
+		<section>
+			<h2>成员</h2>
+			<div id="peers"></div>
+		</section>
+		<section>
+			<h2>接入外部流（文件 / RTSP / RTMP / HLS）</h2>
+			<div class="row"><input id="ingestUrl" placeholder="rtsp://... 或 media 目录下的文件名"><button id="ingest" disabled>接入</button></div>
+		</section>
+		<section id="sipBox" style="display:none">
+			<h2>SIP 呼叫</h2>
+			<div class="row">
+				<input id="sipNumber" placeholder="号码，如 1001">
+				<select id="sipFollow"><option value="me">发送我的画面</option><option value="speaker">发送发言人</option></select>
+				<button id="sipCall">呼叫</button>
+			</div>
+		</section>
+		<section>
+			<h2>快照 / 统计</h2>
+			<div class="row"><button id="statsBtn" disabled>刷新统计</button></div>
+			<div id="stats"></div>
+			<img id="snap" alt="snapshot">
+		</section>
+		<section id="chat">
+			<h2>消息</h2>
+			<div id="chatLog"></div>
+			<div class="row" style="margin-top:6px"><input id="chatInput" placeholder="发送到房间，回车发送"></div>
+		</section>
+	</aside>
+</main>
+<script type="module" src="../src/demo/page.js"></script>
+</body>
+</html>

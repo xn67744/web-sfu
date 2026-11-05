@@ -3,6 +3,7 @@ package dev.onvoid.webrtc.sfu.service;
 import com.alibaba.fastjson.JSONObject;
 import com.google.common.collect.Lists;
 import dev.onvoid.webrtc.RTCSdpType;
+import dev.onvoid.webrtc.demo.net.PeerConnectionClient;
 import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.model.NewRTCIceCandidate;
 import dev.onvoid.webrtc.sfu.model.WSMessage;
@@ -174,8 +175,19 @@ public class DemoParseContextImpl implements ParseContextService {
 
     @Override
     public void recordStream(WSMessage wsMessage) {
+        if(wsMessage.getContent().equals("1")){
+            NewPeerConnectionClient.record = true;
+        }else{
+            NewPeerConnectionClient.record = false;
+        }
 
     }
+
+    @Override
+    public void stopRecordStream(WSMessage wsMessage) {
+        NewPeerConnectionClient.record = false;
+    }
+
 
     @Override
     public void playVideo(WSMessage wsMessage) {

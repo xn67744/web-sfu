@@ -1,0 +1,112 @@
+server:
+  port: 8092
+
+spring:
+  application:
+    name: mti-webrtc-sfu
+  threads:
+    virtual:
+      enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.mti.webrtc.sfu: INFO
+
+sfu:
+  ice:
+    # ICE servers used by the SFU's own connections.
+    servers:
+      - urls: [ "stun:stun.l.google.com:19302" ]
+    # ICE servers given to clients on join (empty = same as above). Put TURN here for restrictive networks.
+    client-servers: [ ]
+    # UDP port range of the media sockets (0/0 = any). Open it in the firewall.
+    min-port: 40000
+    max-port: 40999
+    # Public IP of a server behind 1:1 NAT (cloud VM); replaces private host candidate addresses.
+    announced-ip:
+    disable-tcp: false
+    enable-ipv6: false
+
+  codecs:
+    # Codecs accepted from publishers, in order of preference. Forwarding keeps the publisher's codec.
+    video: [ VP8, H264, AV1 ]
+    # Offered to subscribers after the publisher's own codec. A peer that accepts only a fallback is transcoded.
+    audio: [ opus, PCMU, PCMA, G722 ]
+    hardware-acceleration: false
+
+  publisher:
+    max-video-bitrate-kbps: 2500
+    max-audio-bitrate-kbps: 0
+    max-tracks-per-peer: 8
+
+  subscriber:
+    auto-subscribe: true
+    negotiation-timeout: 10s
+    # Transcode congested subscribers at a lower bitrate, return to forwarding when the link recovers.
+    adaptive-transcode: true
+    transcode-min-bitrate-kbps: 150
+    downgrade-after-seconds: 4
+    upgrade-after-seconds: 12
+
+  forwarding:
+    key-frame-min-interval: 500ms
+
+  session:
+    idle-timeout: 45s
+    disconnect-timeout: 10s
+    max-peers-per-room: 100
+    max-rooms: 1000
+
+  speaker:
+    enabled: true
+    interval: 300ms
+    threshold: 50
+    hold: 1500ms
+
+  recording:
+    dir: recordings
+    format: mkv
+
+  ingest:
+    open-timeout: 10s
+    hardware-decoding: false
+    media-dir: media
+    # 内置解码器通常无 RTMP。要播 rtmp:// 时安装带 RTMP 的 FFmpeg，并填写路径（或 "ffmpeg" 走 PATH）：
+    # ffmpeg-path: ffmpeg
+    ffmpeg-path: ""
+
+  motion:
+    enabled: false
+    sample-fps: 2
+    threshold: 12
+    cooldown: 5s
+
+  auth:
+    # Set to enable join tokens (HMAC-SHA256). Empty = open access, for development only.
+    secret: ""
+    # Set to protect /api/** with the X-Api-Key header.
+    api-key: ""
+    token-ttl: 12h
+
+  # SIP bridge (built with the "sip" Maven profile). The SIP side must speak WebRTC media (ICE + DTLS-SRTP),
+  # e.g. a FreeSWITCH profile with WebRTC enabled.
+  sip:
+    enabled: false
+    local-ip: ""
+    # local-port: 5061
+    domain: ""          # registrar "host:port", empty = registrar-less
+    username: ""
+    password: ""
+    log-dir: logs/
+    video: false
+    answer-timeout: 45s
+    incoming-room: ""   # room for incoming calls; empty = decline

@@ -1,0 +1,1590 @@
+import { reactive } from 'vue'
+import { BackgroundBlurPipeline, VIRTUAL_BACKGROUNDS } from '../media/backgroundBlur.js'
+import { SfuClient } from '../sdk/sfu-client.js'
+
+const SETTINGS_KEY = 'mti-sfu-settings'
+const PEER_KEY = 'mti-sfu-peer'
+
+const QUALITY = {
+  auto: { mode: 'auto' },
+  forward: { mode: 'forward' },
+  mid: { mode: 'transcode', maxBitrateKbps: 800, scaleResolutionDownBy: 1.5 },
+  low: { mode: 'transcode', maxBitrateKbps: 300, scaleResolutionDownBy: 3 },
+  tl0: { mode: 'forward', maxTemporalLayer: 0 }
+}
+
+function defaults() {
+  return {
+    name: '',
+    room: 'demo',
+    token: '',
+    server: '',
+    cameraId: '',
+    micId: '',
+    speakerId: '',
+    maxBitrateKbps: 2500,
+    camOn: true,
+    micOn: true,
+    /** @type {'off'|'blur'|'virtual'} */
+    backgroundEffect: 'off',
+    virtualBg: 'office',
+    layout: 'grid'
+  }
+}
+
+function loadSettings() {
+  try {
+    const raw = Object.assign(defaults(), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'))
+    // Migrate older boolean flag.
+    if (raw.backgroundBlur && raw.backgroundEffect === 'off') {
+      raw.backgroundEffect = 'blur'
+    }
+    delete raw.backgroundBlur
+    if (!VIRTUAL_BACKGROUNDS[raw.virtualBg]) {
+      raw.virtualBg = 'office'
+    }
+    if (!['off', 'blur', 'virtual'].includes(raw.backgroundEffect)) {
+      raw.backgroundEffect = 'off'
+    }
+    return raw
+  }
+  catch (e) {
+    return defaults()
+  }
+}
+
+export const session = reactive({
+  settings: loadSettings(),
+  client: null,
+  joined: false,
+  joining: false,
+  status: '未连接',
+  statusKind: '',
+  roomId: '',
+  peerId: '',
+  features: {},
+  permissions: [],
+  recording: false,
+  peers: [],
+  tiles: [],
+  messages: [],
+  devices: { cameras: [], mics: [], speakers: [] },
+  camOn: false,
+  micOn: false,
+  screenOn: false,
+  pinnedId: null,
+  activeSpeaker: null,
+  snapshot: '',
+  statsText: '',
+  error: '',
+  recordingPeers: {},
+  blurBusy: false,
+  /** 影院模式：房主播片，成员默认关摄像头、共享语音 */
+  cinema: {
+    active: false,
+    hostPeerId: '',
+    /** @type {''|'file'|'stream'} */
+    playSource: '',
+    movieUrl: '',
+    movieName: '',
+    ingestPeerId: '',
+    moviePeerId: '',
+    panelCollapsed: false,
+    camWasOn: false
+  }
+})
+
+/** Device camera tracks (never stop when only toggling blur). */
+let rawCamStream = null
+/** Published / preview video (raw or blurred output). */
+let camStream = null
+let micStream = null
+let screenStream = null
+let previewStream = null
+/** 影院本地文件：隐藏 video + captureStream 发布 */
+let cinemaFileVideo = null
+let cinemaFileStream = null
+let cinemaFileObjectUrl = null
+let blurPipeline = null
+let statsTimer = null
+let errorTimer = null
+const tileById = new Map()
+
+function persist() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(session.settings))
+}
+
+export function reportError(e) {
+  const message = (e && e.message) || String(e)
+  session.error = message
+  clearTimeout(errorTimer)
+  errorTimer = setTimeout(() => {
+    if (session.error === message) {
+      session.error = ''
+    }
+  }, 4500)
+}
+
+export function dismissError() {
+  session.error = ''
+}
+
+function wsUrl() {
+  const raw = (session.settings.server || '').trim()
+  if (!raw) {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    return proto + '//' + location.host + '/ws'
+  }
+  let base = raw
+  if (!/^wss?:\/\//i.test(base) && !/^https?:\/\//i.test(base)) {
+    base = 'http://' + base
+  }
+  if (/^wss?:\/\//i.test(base)) {
+    base = base.replace(/\/$/, '')
+    return base.endsWith('/ws') ? base : base + '/ws'
+  }
+  return base.replace(/^http/i, 'ws').replace(/\/$/, '') + '/ws'
+}
+
+export function can(permission) {
+  return session.permissions.includes('admin') || session.permissions.includes(permission)
+}
+
+export function peerName(peerId) {
+  if (peerId === session.peerId) {
+    return session.settings.name || '我'
+  }
+  const peer = session.peers.find(p => p.peerId === peerId)
+  return (peer && peer.name) || peerId || ''
+}
+
+function videoConstraints() {
+  const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
+  if (session.settings.cameraId) {
+    video.deviceId = { exact: session.settings.cameraId }
+  }
+  return video
+}
+
+function audioConstraints() {
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+  if (session.settings.micId) {
+    audio.deviceId = { exact: session.settings.micId }
+  }
+  return audio
+}
+
+function stopStream(stream) {
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop())
+  }
+}
+
+export async function refreshDevices() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+    return
+  }
+  const list = await navigator.mediaDevices.enumerateDevices()
+  session.devices.cameras = list.filter(d => d.kind === 'videoinput')
+  session.devices.mics = list.filter(d => d.kind === 'audioinput')
+  session.devices.speakers = list.filter(d => d.kind === 'audiooutput')
+}
+
+/** Lobby preview. Stopped automatically once the call takes the tracks over, or when the lobby closes unused. */
+export async function openPreview() {
+  if (session.joined) {
+    return
+  }
+  releasePreview()
+  if (!session.settings.camOn && !session.settings.micOn) {
+    return
+  }
+  try {
+    if (session.settings.camOn) {
+      rawCamStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: false })
+      await applyCameraOutput()
+    }
+    if (session.settings.micOn) {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(), video: false })
+    }
+    previewStream = previewStreamOf()
+    session.camOn = !!(camStream && camStream.getVideoTracks().length)
+    session.micOn = !!(micStream && micStream.getAudioTracks().length)
+    await refreshDevices()
+  }
+  catch (e) {
+    releasePreview()
+    session.camOn = false
+    session.micOn = false
+    session.settings.camOn = false
+    session.settings.micOn = false
+    reportError(e)
+  }
+}
+
+function releasePreview() {
+  stopBlurPipeline()
+  stopStream(rawCamStream)
+  if (camStream && camStream !== rawCamStream) {
+    stopStream(camStream)
+  }
+  stopStream(micStream)
+  previewStream = null
+  rawCamStream = null
+  camStream = null
+  micStream = null
+}
+
+export function previewStreamOf() {
+  const tracks = []
+  if (camStream) {
+    tracks.push(...camStream.getVideoTracks())
+  }
+  if (micStream) {
+    tracks.push(...micStream.getAudioTracks())
+  }
+  if (tracks.length) {
+    return new MediaStream(tracks)
+  }
+  return previewStream
+}
+
+export function closeUnusedPreview() {
+  if (!session.joined) {
+    releasePreview()
+    session.camOn = false
+    session.micOn = false
+  }
+}
+
+async function stopBlurPipeline() {
+  if (blurPipeline) {
+    await blurPipeline.stop()
+    blurPipeline = null
+  }
+}
+
+function refreshLocalCamTile() {
+  const tile = tileById.get('local-cam')
+  if (tile && camStream) {
+    tile.stream = camStream
+    tile.rev++
+  }
+}
+
+/**
+ * Build camStream from rawCamStream according to backgroundEffect.
+ * When already publishing, replaceTrack so the SFU keeps the same transceiver.
+ */
+async function applyCameraOutput() {
+  const rawTrack = rawCamStream && rawCamStream.getVideoTracks()[0]
+  if (!rawTrack) {
+    await stopBlurPipeline()
+    camStream = null
+    return
+  }
+
+  const prevOut = camStream && camStream.getVideoTracks()[0]
+  const prevPipeline = blurPipeline
+  let nextStream = null
+  let nextPipeline = null
+  const effect = session.settings.backgroundEffect
+
+  if (effect === 'blur' || effect === 'virtual') {
+    session.blurBusy = true
+    try {
+      // New pipeline instance so the previously published canvas track stays alive until replaceTrack.
+      nextPipeline = new BackgroundBlurPipeline({
+        mode: effect === 'virtual' ? 'virtual' : 'blur',
+        virtualKey: session.settings.virtualBg || 'office',
+        strength: 16,
+        fps: 24
+      })
+      nextStream = await nextPipeline.start(rawTrack)
+      blurPipeline = nextPipeline
+    }
+    catch (e) {
+      console.warn('[bg-effect] start failed', e)
+      if (nextPipeline) {
+        await nextPipeline.stop()
+      }
+      blurPipeline = prevPipeline
+      session.settings.backgroundEffect = 'off'
+      persist()
+      reportError(new Error('背景效果启动失败，已关闭（请确认 /mediapipe 资源可访问）'))
+      nextStream = new MediaStream([rawTrack])
+      nextPipeline = null
+    }
+    finally {
+      session.blurBusy = false
+    }
+  }
+  else {
+    blurPipeline = null
+    nextStream = new MediaStream([rawTrack])
+  }
+
+  const nextTrack = nextStream.getVideoTracks()[0]
+  if (session.joined && session.client && prevOut && nextTrack && prevOut !== nextTrack) {
+    try {
+      await session.client.replaceTrack(prevOut, nextTrack)
+    }
+    catch (e) {
+      reportError(e)
+    }
+  }
+
+  if (prevPipeline && prevPipeline !== blurPipeline) {
+    await prevPipeline.stop()
+  }
+
+  camStream = nextStream
+  refreshLocalCamTile()
+}
+
+function refreshLabels() {
+  for (const tile of session.tiles) {
+    if (tile.local) {
+      continue
+    }
+    const cinema = tile.tracks.some(t => t.source && String(t.source).startsWith('cinema'))
+    const screen = tile.tracks.some(t => t.source && String(t.source).startsWith('screen'))
+    if (cinema) {
+      tile.label = (session.cinema.movieName || '电影') + ' · ' + peerName(tile.peerId)
+    }
+    else {
+      tile.label = peerName(tile.peerId) + (screen ? ' 的屏幕' : '')
+    }
+  }
+}
+
+function ensureTile(id, fields) {
+  let tile = tileById.get(id)
+  if (!tile) {
+    tile = Object.assign({
+      streamId: id,
+      stream: null,
+      local: false,
+      peerId: '',
+      label: '',
+      tracks: [],
+      speaking: false,
+      paused: false,
+      quality: 'auto',
+      stats: '',
+      prev: null,
+      rev: 0
+    }, fields)
+    tileById.set(id, tile)
+    if (tile.local) {
+      session.tiles.unshift(tile)
+    }
+    else {
+      session.tiles.push(tile)
+    }
+  }
+  return tile
+}
+
+function removeTile(id) {
+  if (!tileById.has(id)) {
+    return
+  }
+  tileById.delete(id)
+  session.tiles = session.tiles.filter(t => t.streamId !== id)
+  if (session.pinnedId === id) {
+    session.pinnedId = null
+  }
+}
+
+function note(text, system) {
+  session.messages.push({ id: Date.now() + Math.random(), text, system, at: Date.now() })
+  if (session.messages.length > 300) {
+    session.messages.splice(0, session.messages.length - 300)
+  }
+}
+
+async function refreshPeers() {
+  if (!session.client) {
+    return
+  }
+  try {
+    const room = await session.client.getRoom()
+    session.peers = room.peers || []
+    if (room.activeSpeaker) {
+      session.activeSpeaker = room.activeSpeaker
+    }
+    refreshLabels()
+  }
+  catch (e) {
+    // The room is going away with the socket.
+  }
+}
+
+function bindClient(client) {
+  client.on('track', info => {
+    const tile = ensureTile(info.streamId, { peerId: info.peerId, stream: info.stream })
+    tile.stream = info.stream
+    tile.peerId = info.peerId
+    if (!tile.tracks.some(t => t.trackId === info.trackId)) {
+      tile.tracks.push(info)
+    }
+    tile.rev++
+    refreshLabels()
+    if (session.cinema.active && info.kind === 'video') {
+      const src = info.source ? String(info.source) : ''
+      const isCinemaTrack = src.startsWith('cinema')
+      const isIngestMovie = session.cinema.ingestPeerId && info.peerId === session.cinema.ingestPeerId
+      const isHostFile = session.cinema.playSource === 'file'
+        && session.cinema.moviePeerId
+        && info.peerId === session.cinema.moviePeerId
+        && isCinemaTrack
+      if (isIngestMovie || isHostFile || isCinemaTrack) {
+        session.pinnedId = info.streamId
+      }
+    }
+  })
+  client.on('trackRemoved', info => {
+    const tile = tileById.get(info.streamId)
+    if (!tile || tile.local) {
+      return
+    }
+    tile.tracks = tile.tracks.filter(t => t.trackId !== info.trackId)
+    if (!tile.tracks.length) {
+      removeTile(info.streamId)
+    }
+  })
+  client.on('peerJoined', p => {
+    note((p.name || p.peerId) + ' 加入了房间', true)
+    refreshPeers()
+    if (session.cinema.active && isCinemaHost()) {
+      broadcastCinemaState('sync').catch(() => {})
+    }
+  })
+  client.on('peerLeft', p => {
+    note(peerName(p.peerId) + ' 离开了' + (p.reason ? '（' + p.reason + '）' : ''), true)
+    refreshPeers()
+    if (session.cinema.active && p.peerId === session.cinema.hostPeerId) {
+      applyCinemaExit(false).catch(() => {})
+      note('房主已离开，影院模式结束', true)
+    }
+  })
+  client.on('trackPublished', () => refreshPeers())
+  client.on('trackUnpublished', () => refreshPeers())
+  client.on('trackMuted', () => refreshPeers())
+  client.on('activeSpeaker', s => {
+    session.activeSpeaker = s.peerId
+    for (const tile of session.tiles) {
+      const screen = tile.tracks.some(t => t.source && String(t.source).startsWith('screen'))
+      tile.speaking = !tile.local && !screen && tile.peerId === s.peerId
+    }
+  })
+  client.on('message', m => {
+    if (isCinemaPayload(m.data)) {
+      handleCinemaMessage(m.from, m.data).catch(reportError)
+      return
+    }
+    const text = typeof m.data === 'string' ? m.data : JSON.stringify(m.data)
+    note(peerName(m.from) + '：' + text, false)
+  })
+  client.on('qualityChanged', q => {
+    note('画质调整 ' + (q.trackId || '') + ' → ' + q.mode + (q.congestion ? '（网络拥塞）' : ''), true)
+  })
+  client.on('recordingStarted', r => {
+    note('开始录制 ' + (r.scope === 'room' ? '整个房间' : peerName(r.peerId)), true)
+    if (r.scope === 'room') {
+      session.recording = true
+    }
+    else if (r.peerId) {
+      session.recordingPeers[r.peerId] = true
+    }
+  })
+  client.on('recordingStopped', r => {
+    note('停止录制 ' + (r.scope === 'room' ? '整个房间' : peerName(r.peerId)), true)
+    if (r.scope === 'room') {
+      session.recording = false
+    }
+    else if (r.peerId) {
+      delete session.recordingPeers[r.peerId]
+    }
+  })
+  client.on('motion', m => note('检测到运动：' + peerName(m.peerId) + '（' + Math.round(m.score) + '）', true))
+  client.on('sipState', s => {
+    note('SIP ' + s.number + '：' + s.state, true)
+    refreshPeers()
+  })
+  client.on('connectionState', s => {
+    const who = s.target === 'publisher' ? '发布' : '订阅'
+    session.status = who + ' ' + s.state
+    session.statusKind = s.state === 'connected' ? 'ok' : (s.state === 'failed' || s.state === 'disconnected' ? 'bad' : '')
+  })
+  client.on('disconnected', () => {
+    session.status = '信令断开，正在重连…'
+    session.statusKind = 'bad'
+  })
+  client.on('reconnected', () => {
+    session.status = '已重连'
+    session.statusKind = 'ok'
+    refreshPeers()
+  })
+  client.on('kicked', k => {
+    session.status = '被移出房间' + (k.reason ? '：' + k.reason : '')
+    session.statusKind = 'bad'
+    teardownMedia()
+    session.joined = false
+    session.client = null
+  })
+}
+
+function startStats() {
+  stopStats()
+  statsTimer = setInterval(() => updateStats().catch(() => {}), 1000)
+}
+
+function stopStats() {
+  if (statsTimer) {
+    clearInterval(statsTimer)
+    statsTimer = null
+  }
+}
+
+async function updateStats() {
+  const pc = session.client && session.client.subscriber
+  if (!pc) {
+    return
+  }
+  const report = await pc.getStats()
+  const byMid = {}
+  report.forEach(s => {
+    if (s.type === 'inbound-rtp' && s.kind === 'video') {
+      byMid[s.mid] = s
+    }
+  })
+  for (const info of session.client.remoteTracks()) {
+    const sample = byMid[info.mid]
+    const tile = tileById.get(info.streamId)
+    if (!sample || !tile) {
+      continue
+    }
+    const prev = tile.prev || { bytes: sample.bytesReceived, ts: sample.timestamp }
+    const kbps = Math.max(0, Math.round((sample.bytesReceived - prev.bytes) * 8 / Math.max(1, sample.timestamp - prev.ts)))
+    tile.prev = { bytes: sample.bytesReceived, ts: sample.timestamp }
+    tile.stats = (sample.frameWidth || 0) + '×' + (sample.frameHeight || 0) + '  ' + Math.round(sample.framesPerSecond || 0) + ' fps  ' + kbps + ' kbps'
+  }
+}
+
+async function publishReadyTracks() {
+  const client = session.client
+  if (camStream && session.settings.camOn) {
+    const tile = ensureTile('local-cam', { local: true, peerId: session.peerId, label: '我（摄像头）', stream: camStream })
+    tile.stream = camStream
+    tile.rev++
+    await client.publish(camStream, {
+      source: 'camera',
+      maxBitrateKbps: Number(session.settings.maxBitrateKbps),
+      contentHint: 'motion'
+    })
+    session.camOn = true
+  }
+  else {
+    session.camOn = false
+  }
+  if (micStream && session.settings.micOn) {
+    await client.publish(micStream, { source: 'mic' })
+    session.micOn = true
+  }
+  else {
+    session.micOn = false
+  }
+}
+
+export async function join() {
+  if (session.joining || session.joined) {
+    return false
+  }
+  const room = (session.settings.room || '').trim()
+  if (!room) {
+    reportError(new Error('请填写房间号'))
+    return false
+  }
+  const name = (session.settings.name || '').trim() || ('user-' + Math.random().toString(36).slice(2, 6))
+  session.settings.name = name
+  session.settings.room = room
+  persist()
+  session.joining = true
+  session.error = ''
+  try {
+    if (!previewStream && (session.settings.camOn || session.settings.micOn)) {
+      await openPreview()
+    }
+    const client = new SfuClient({
+      url: wsUrl(),
+      room,
+      name,
+      token: (session.settings.token || '').trim() || undefined,
+      peerId: localStorage.getItem(PEER_KEY) || undefined
+    })
+    bindClient(client)
+    session.client = client
+    const info = await client.connect()
+    localStorage.setItem(PEER_KEY, info.peerId)
+    session.peerId = info.peerId
+    session.roomId = (info.room && info.room.roomId) || room
+    session.features = info.features || {}
+    session.permissions = info.permissions || []
+    session.recording = !!info.recording
+    session.peers = (info.room && info.room.peers) || []
+    session.joined = true
+    session.status = '已加入 ' + session.roomId
+    session.statusKind = 'ok'
+    previewStream = null
+    if (rawCamStream && session.settings.camOn) {
+      await applyCameraOutput()
+    }
+    await publishReadyTracks()
+    await refreshPeers()
+    startStats()
+    return true
+  }
+  catch (e) {
+    reportError(e)
+    if (session.client) {
+      try {
+        await session.client.leave()
+      }
+      catch (ignore) {
+        // The socket is already gone.
+      }
+    }
+    session.client = null
+    session.joined = false
+    return false
+  }
+  finally {
+    session.joining = false
+  }
+}
+
+function teardownMedia() {
+  stopStats()
+  stopBlurPipeline()
+  stopStream(rawCamStream)
+  if (camStream && camStream !== rawCamStream) {
+    stopStream(camStream)
+  }
+  stopStream(micStream)
+  stopStream(screenStream)
+  stopStream(previewStream)
+  rawCamStream = null
+  camStream = null
+  micStream = null
+  screenStream = null
+  previewStream = null
+  session.tiles = []
+  tileById.clear()
+  session.peers = []
+  session.camOn = false
+  session.micOn = false
+  session.screenOn = false
+  session.pinnedId = null
+  session.snapshot = ''
+  session.statsText = ''
+  session.activeSpeaker = null
+  session.recordingPeers = {}
+  session.blurBusy = false
+  session.cinema.active = false
+  session.cinema.hostPeerId = ''
+  session.cinema.playSource = ''
+  session.cinema.movieUrl = ''
+  session.cinema.movieName = ''
+  session.cinema.ingestPeerId = ''
+  session.cinema.moviePeerId = ''
+  session.cinema.panelCollapsed = false
+  session.cinema.camWasOn = false
+  if (cinemaFileStream) {
+    cinemaFileStream.getTracks().forEach(t => t.stop())
+  }
+  if (cinemaFileObjectUrl) {
+    URL.revokeObjectURL(cinemaFileObjectUrl)
+  }
+  cinemaFileVideo = null
+  cinemaFileStream = null
+  cinemaFileObjectUrl = null
+}
+
+export async function leave() {
+  const client = session.client
+  session.joined = false
+  teardownMedia()
+  session.client = null
+  session.status = '已离开'
+  session.statusKind = ''
+  if (client) {
+    try {
+      await client.leave()
+    }
+    catch (e) {
+      // Already disconnected.
+    }
+  }
+}
+
+export async function toggleCam() {
+  if (!session.joined) {
+    session.settings.camOn = !session.settings.camOn
+    persist()
+    await openPreview()
+    return
+  }
+  if (session.camOn && camStream) {
+    const track = camStream.getVideoTracks()[0]
+    await session.client.unpublish(track)
+    await stopBlurPipeline()
+    stopStream(rawCamStream)
+    if (camStream !== rawCamStream) {
+      stopStream(camStream)
+    }
+    rawCamStream = null
+    camStream = null
+    removeTile('local-cam')
+    session.camOn = false
+    session.settings.camOn = false
+    persist()
+    return
+  }
+  rawCamStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: false })
+  await applyCameraOutput()
+  const tile = ensureTile('local-cam', { local: true, peerId: session.peerId, label: '我（摄像头）', stream: camStream })
+  tile.stream = camStream
+  tile.rev++
+  await session.client.publish(camStream, {
+    source: 'camera',
+    maxBitrateKbps: Number(session.settings.maxBitrateKbps),
+    contentHint: 'motion'
+  })
+  session.camOn = true
+  session.settings.camOn = true
+  persist()
+  await refreshDevices()
+}
+
+/**
+ * Set camera background effect: off | blur | virtual.
+ * Virtual replaces the background with a built-in scene (not an AR "skin").
+ */
+export async function setBackgroundEffect(effect, virtualKey) {
+  const next = effect === 'blur' || effect === 'virtual' ? effect : 'off'
+  if (virtualKey && VIRTUAL_BACKGROUNDS[virtualKey]) {
+    session.settings.virtualBg = virtualKey
+  }
+  if (session.settings.backgroundEffect === next && !virtualKey && !session.blurBusy) {
+    return
+  }
+  session.settings.backgroundEffect = next
+  persist()
+  if (!rawCamStream) {
+    if (!session.joined && session.settings.camOn) {
+      await openPreview()
+    }
+    return
+  }
+  await applyCameraOutput()
+  if (!session.joined) {
+    previewStream = previewStreamOf()
+  }
+}
+
+/** Cycle off → blur → virtual → off. */
+export async function cycleBackgroundEffect() {
+  const order = ['off', 'blur', 'virtual']
+  const i = order.indexOf(session.settings.backgroundEffect)
+  await setBackgroundEffect(order[(i + 1) % order.length])
+}
+
+export async function setVirtualBackground(key) {
+  await setBackgroundEffect('virtual', key)
+}
+
+export function backgroundEffectLabel() {
+  if (session.blurBusy) {
+    return '效果加载中…'
+  }
+  if (session.settings.backgroundEffect === 'blur') {
+    return '背景虚化'
+  }
+  if (session.settings.backgroundEffect === 'virtual') {
+    const p = VIRTUAL_BACKGROUNDS[session.settings.virtualBg]
+    return '背景·' + ((p && p.label) || '虚拟')
+  }
+  return '背景效果'
+}
+
+export { VIRTUAL_BACKGROUNDS }
+
+/** @deprecated use cycleBackgroundEffect */
+export async function toggleBackgroundBlur() {
+  await cycleBackgroundEffect()
+}
+
+export async function toggleMic() {
+  if (!session.joined) {
+    session.settings.micOn = !session.settings.micOn
+    persist()
+    await openPreview()
+    return
+  }
+  if (session.micOn && micStream) {
+    const track = micStream.getAudioTracks()[0]
+    await session.client.unpublish(track)
+    stopStream(micStream)
+    micStream = null
+    session.micOn = false
+    session.settings.micOn = false
+    persist()
+    return
+  }
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(), video: false })
+  await session.client.publish(micStream, { source: 'mic' })
+  session.micOn = true
+  session.settings.micOn = true
+  persist()
+  await refreshDevices()
+}
+
+export async function toggleScreen() {
+  if (!session.joined) {
+    return
+  }
+  if (session.screenOn && screenStream) {
+    const stream = screenStream
+    screenStream = null
+    session.screenOn = false
+    removeTile('local-screen')
+    await session.client.unpublish('screen')
+    stopStream(stream)
+    return
+  }
+  screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: true })
+  const tile = ensureTile('local-screen', { local: true, peerId: session.peerId, label: '我（屏幕）', stream: screenStream })
+  tile.stream = screenStream
+  tile.rev++
+  const video = screenStream.getVideoTracks()[0]
+  if (video) {
+    video.addEventListener('ended', () => {
+      if (session.screenOn) {
+        toggleScreen().catch(reportError)
+      }
+    })
+  }
+  await session.client.publish(screenStream, {
+    source: 'screen',
+    maxBitrateKbps: 1500,
+    contentHint: 'detail',
+    temporalLayers: false
+  })
+  session.screenOn = true
+}
+
+async function swapTrack(stream, kind, constraints, source) {
+  const fresh = await navigator.mediaDevices.getUserMedia(constraints)
+  const next = fresh.getTracks().find(t => t.kind === kind)
+  const prev = stream.getTracks().find(t => t.kind === kind)
+  if (prev && session.client) {
+    await session.client.replaceTrack(prev, next)
+    stream.removeTrack(prev)
+    prev.stop()
+  }
+  stream.addTrack(next)
+  if (kind === 'video') {
+    const tile = tileById.get(source === 'screen' ? 'local-screen' : 'local-cam')
+    if (tile) {
+      tile.stream = stream
+      tile.rev++
+    }
+  }
+}
+
+export async function setCamera(deviceId) {
+  session.settings.cameraId = deviceId
+  persist()
+  if (!session.joined) {
+    if (session.settings.camOn) {
+      await openPreview()
+    }
+    return
+  }
+  if (!session.camOn) {
+    return
+  }
+  const fresh = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: false })
+  const prevRaw = rawCamStream
+  rawCamStream = fresh
+  await applyCameraOutput()
+  if (prevRaw) {
+    stopStream(prevRaw)
+  }
+  refreshLocalCamTile()
+}
+
+export async function setMic(deviceId) {
+  session.settings.micId = deviceId
+  persist()
+  if (!session.joined) {
+    if (session.settings.micOn) {
+      await openPreview()
+    }
+    return
+  }
+  if (!session.micOn || !micStream) {
+    return
+  }
+  await swapTrack(micStream, 'audio', { audio: audioConstraints(), video: false }, 'mic')
+}
+
+export function setSpeaker(deviceId) {
+  session.settings.speakerId = deviceId
+  persist()
+}
+
+export async function setBitrate(kbps) {
+  session.settings.maxBitrateKbps = Number(kbps)
+  persist()
+  const track = camStream && camStream.getVideoTracks()[0]
+  if (session.client && track) {
+    await session.client.setMaxBitrate(track, Number(kbps))
+  }
+}
+
+export function setLayout(layout) {
+  if (layout === 'cinema') {
+    enterCinemaMode().catch(reportError)
+    return
+  }
+  if (session.cinema.active && layout !== 'cinema') {
+    exitCinemaMode().catch(reportError)
+    return
+  }
+  session.settings.layout = layout
+  persist()
+}
+
+function isCinemaPayload(data) {
+  return !!(data && typeof data === 'object' && data.__cinema__)
+}
+
+export function isCinemaHost() {
+  return !!(session.cinema.active && session.cinema.hostPeerId && session.cinema.hostPeerId === session.peerId)
+}
+
+export function canStartCinema() {
+  return can('ingest') || can('admin') || can('publish')
+}
+
+async function broadcastCinemaState(action) {
+  if (!session.client) {
+    return
+  }
+  await session.client.sendMessage({
+    __cinema__: true,
+    action,
+    hostPeerId: session.cinema.hostPeerId,
+    playSource: session.cinema.playSource || '',
+    movieUrl: session.cinema.movieUrl || '',
+    movieName: session.cinema.movieName || '',
+    ingestPeerId: session.cinema.ingestPeerId || '',
+    moviePeerId: session.cinema.moviePeerId || '',
+    active: session.cinema.active
+  })
+}
+
+async function applyAudienceCameraPolicy() {
+  if (!session.cinema.active || isCinemaHost()) {
+    return
+  }
+  if (session.camOn) {
+    session.cinema.camWasOn = true
+    await toggleCam()
+  }
+}
+
+async function restoreAudienceCamera() {
+  if (!session.cinema.camWasOn) {
+    return
+  }
+  session.cinema.camWasOn = false
+  if (!session.camOn && session.joined) {
+    try {
+      await toggleCam()
+    }
+    catch (e) {
+      // User may deny camera after cinema.
+    }
+  }
+}
+
+async function applyCinemaEnter(hostPeerId, partial) {
+  const p = partial || {}
+  session.cinema.active = true
+  session.cinema.hostPeerId = hostPeerId || session.peerId
+  session.cinema.playSource = p.playSource || ''
+  session.cinema.movieUrl = p.movieUrl || ''
+  session.cinema.movieName = p.movieName || ''
+  session.cinema.ingestPeerId = p.ingestPeerId || ''
+  session.cinema.moviePeerId = p.moviePeerId || ''
+  session.settings.layout = 'cinema'
+  persist()
+  await applyAudienceCameraPolicy()
+  pinCinemaStage()
+}
+
+async function applyCinemaExit(restoreCam) {
+  const wasAudience = session.cinema.active && !isCinemaHost()
+  if (isCinemaHost()) {
+    await stopCinemaPlaybackLocal()
+  }
+  session.cinema.active = false
+  session.cinema.hostPeerId = ''
+  session.cinema.playSource = ''
+  session.cinema.movieUrl = ''
+  session.cinema.movieName = ''
+  session.cinema.ingestPeerId = ''
+  session.cinema.moviePeerId = ''
+  session.cinema.panelCollapsed = false
+  if (session.settings.layout === 'cinema') {
+    session.settings.layout = 'speaker'
+    persist()
+  }
+  if (restoreCam && wasAudience) {
+    await restoreAudienceCamera()
+  }
+  else {
+    session.cinema.camWasOn = false
+  }
+}
+
+function cinemaMovieTileId(peerId) {
+  if (!peerId) {
+    return null
+  }
+  const cinema = session.tiles.find(t =>
+    t.peerId === peerId && t.tracks.some(x => x.source && String(x.source).startsWith('cinema')))
+  if (cinema) {
+    return cinema.streamId
+  }
+  const any = session.tiles.find(t => t.peerId === peerId)
+  return any ? any.streamId : null
+}
+
+function pinCinemaStage() {
+  const local = tileById.get('local-cinema')
+  if (local) {
+    session.pinnedId = local.streamId
+    return
+  }
+  if (session.cinema.ingestPeerId) {
+    const id = cinemaMovieTileId(session.cinema.ingestPeerId)
+    if (id) {
+      session.pinnedId = id
+      return
+    }
+  }
+  if (session.cinema.moviePeerId) {
+    const id = cinemaMovieTileId(session.cinema.moviePeerId)
+    if (id) {
+      session.pinnedId = id
+    }
+  }
+}
+
+async function handleCinemaMessage(from, data) {
+  const action = data.action
+  if (action === 'enter' || action === 'sync') {
+    if (!data.active && action === 'sync') {
+      await applyCinemaExit(true)
+      return
+    }
+    await applyCinemaEnter(data.hostPeerId || from, data)
+    if (action === 'enter') {
+      note('进入影院模式（房主：' + peerName(data.hostPeerId || from) + '）', true)
+    }
+    return
+  }
+  if (action === 'play') {
+    session.cinema.playSource = data.playSource || ''
+    session.cinema.movieUrl = data.movieUrl || ''
+    session.cinema.movieName = data.movieName || ''
+    session.cinema.ingestPeerId = data.ingestPeerId || ''
+    session.cinema.moviePeerId = data.moviePeerId || data.hostPeerId || from
+    session.cinema.hostPeerId = data.hostPeerId || session.cinema.hostPeerId || from
+    session.cinema.active = true
+    session.settings.layout = 'cinema'
+    pinCinemaStage()
+    // play 信令通常早于视频轨到达；延后几次钉住舞台，避免一直停在「等待」或误用房主麦轨
+    ;[300, 800, 1600, 3200].forEach(ms => setTimeout(() => {
+      if (session.cinema.active && session.cinema.playSource) {
+        pinCinemaStage()
+      }
+    }, ms))
+    note('开始播放：' + (session.cinema.movieName || session.cinema.movieUrl || '影片'), true)
+    await applyAudienceCameraPolicy()
+    return
+  }
+  if (action === 'stop') {
+    session.cinema.playSource = ''
+    session.cinema.movieUrl = ''
+    session.cinema.movieName = ''
+    session.cinema.ingestPeerId = ''
+    session.cinema.moviePeerId = ''
+    note('已停止播放', true)
+    return
+  }
+  if (action === 'exit') {
+    await applyCinemaExit(true)
+    note('影院模式已结束', true)
+  }
+}
+
+async function stopCinemaPlaybackLocal() {
+  if (session.cinema.ingestPeerId) {
+    try {
+      await stopIngest(session.cinema.ingestPeerId)
+    }
+    catch (e) {
+      // already stopped
+    }
+  }
+  if (cinemaFileStream && session.client) {
+    try {
+      await session.client.unpublish('cinema')
+    }
+    catch (e) {
+      // ignore
+    }
+  }
+  if (cinemaFileStream) {
+    cinemaFileStream.getTracks().forEach(t => t.stop())
+  }
+  if (cinemaFileVideo) {
+    try {
+      cinemaFileVideo.pause()
+      cinemaFileVideo.removeAttribute('src')
+      cinemaFileVideo.load()
+    }
+    catch (e) {
+      // ignore
+    }
+    cinemaFileVideo = null
+  }
+  if (cinemaFileObjectUrl) {
+    URL.revokeObjectURL(cinemaFileObjectUrl)
+    cinemaFileObjectUrl = null
+  }
+  cinemaFileStream = null
+  removeTile('local-cinema')
+}
+
+/** 房主开启影院模式（成员画面默认关闭，语音保持）。 */
+export async function enterCinemaMode() {
+  if (!session.joined) {
+    return
+  }
+  if (session.cinema.active) {
+    session.settings.layout = 'cinema'
+    persist()
+    return
+  }
+  if (!canStartCinema()) {
+    throw new Error('当前权限无法开启影院模式')
+  }
+  await applyCinemaEnter(session.peerId, '', '')
+  note('你开启了影院模式', true)
+  await broadcastCinemaState('enter')
+}
+
+export async function exitCinemaMode() {
+  if (!session.cinema.active) {
+    return
+  }
+  const host = isCinemaHost()
+  await applyCinemaExit(true)
+  if (host) {
+    await broadcastCinemaState('exit')
+    note('你结束了影院模式', true)
+  }
+}
+
+export function setCinemaPanelCollapsed(collapsed) {
+  session.cinema.panelCollapsed = !!collapsed
+}
+
+/**
+ * 房主播放本地影片：浏览器选文件 → captureStream 发布，房间内所有人都能看。
+ * @param {File} file
+ */
+export async function startCinemaLocalFile(file) {
+  if (!isCinemaHost()) {
+    throw new Error('只有房主可以播放电影')
+  }
+  if (!file) {
+    throw new Error('请选择本地视频文件')
+  }
+  if (!can('publish') && !can('admin')) {
+    throw new Error('当前权限无法发布本地影片')
+  }
+  await stopCinemaPlaybackLocal()
+
+  const objectUrl = URL.createObjectURL(file)
+  const video = document.createElement('video')
+  video.src = objectUrl
+  video.loop = true
+  video.muted = false
+  video.playsInline = true
+  video.crossOrigin = 'anonymous'
+  await new Promise((resolve, reject) => {
+    video.onloadeddata = () => resolve()
+    video.onerror = () => reject(new Error('无法读取该视频文件，请换一种格式（如 mp4）'))
+  })
+  try {
+    await video.play()
+  }
+  catch (e) {
+    URL.revokeObjectURL(objectUrl)
+    throw new Error('浏览器无法自动播放该文件，请换 mp4/webm 后再试')
+  }
+  if (typeof video.captureStream !== 'function' && typeof video.mozCaptureStream !== 'function') {
+    video.pause()
+    URL.revokeObjectURL(objectUrl)
+    throw new Error('当前浏览器不支持本地影片推流（需要 captureStream）')
+  }
+  const stream = (video.captureStream || video.mozCaptureStream).call(video)
+  if (!stream.getVideoTracks().length) {
+    video.pause()
+    URL.revokeObjectURL(objectUrl)
+    throw new Error('未能从文件捕获视频轨')
+  }
+
+  cinemaFileVideo = video
+  cinemaFileStream = stream
+  cinemaFileObjectUrl = objectUrl
+
+  const tile = ensureTile('local-cinema', {
+    local: true,
+    peerId: session.peerId,
+    label: '电影 · ' + (file.name || '本地文件'),
+    stream
+  })
+  tile.stream = stream
+  tile.rev++
+  session.pinnedId = 'local-cinema'
+
+  await session.client.publish(stream, {
+    source: 'cinema',
+    maxBitrateKbps: 2500,
+    contentHint: 'detail',
+    temporalLayers: false
+  })
+
+  session.cinema.playSource = 'file'
+  session.cinema.movieUrl = file.name || 'local'
+  session.cinema.movieName = file.name || '本地影片'
+  session.cinema.ingestPeerId = ''
+  session.cinema.moviePeerId = session.peerId
+  note('已播放本地影片：' + session.cinema.movieName, true)
+  await broadcastCinemaState('play')
+}
+
+/**
+ * 房主播放网络流：rtsp / rtmp / http(s) 或服务器 media 目录文件名，经 ingest 全员观看。
+ */
+export async function startCinemaStream(url) {
+  if (!isCinemaHost()) {
+    throw new Error('只有房主可以播放电影')
+  }
+  const value = (url || '').trim()
+  if (!value) {
+    throw new Error('请填写 rtsp/rtmp/http 地址，或 media 目录文件名')
+  }
+  if (!can('ingest') && !can('admin')) {
+    throw new Error('当前权限无法接入网络流（需要 ingest）')
+  }
+  await stopCinemaPlaybackLocal()
+
+  const result = await session.client.startIngest(value, value.split(/[\\/]/).pop() || 'movie', true)
+  const ingestPeerId = (result && (result.peerId || result.id)) || ''
+  session.cinema.playSource = 'stream'
+  session.cinema.movieUrl = value
+  session.cinema.movieName = value.split(/[\\/]/).pop() || value
+  session.cinema.ingestPeerId = ingestPeerId
+  session.cinema.moviePeerId = ingestPeerId
+  await refreshPeers()
+  setTimeout(() => pinCinemaStage(), 800)
+  note('已播放网络流：' + value, true)
+  await broadcastCinemaState('play')
+  return result
+}
+
+/** @deprecated 请用 startCinemaLocalFile / startCinemaStream */
+export async function startCinemaMovie(urlOrFile) {
+  if (urlOrFile && typeof urlOrFile === 'object' && urlOrFile.name) {
+    return startCinemaLocalFile(urlOrFile)
+  }
+  return startCinemaStream(urlOrFile)
+}
+
+export async function stopCinemaMovie() {
+  if (!isCinemaHost()) {
+    throw new Error('只有房主可以停止电影')
+  }
+  await stopCinemaPlaybackLocal()
+  session.cinema.playSource = ''
+  session.cinema.movieUrl = ''
+  session.cinema.movieName = ''
+  session.cinema.ingestPeerId = ''
+  session.cinema.moviePeerId = ''
+  await broadcastCinemaState('stop')
+  note('已停止播放', true)
+}
+
+function tileLooksLikeCinema(t) {
+  if (!t || t.local) {
+    return false
+  }
+  if (t.streamId && String(t.streamId).endsWith('-cinema')) {
+    return true
+  }
+  if (t.tracks.some(x => x.source && String(x.source).startsWith('cinema'))) {
+    return true
+  }
+  // Ingest movie peer: any video from that peer is the stage.
+  if (session.cinema.ingestPeerId && t.peerId === session.cinema.ingestPeerId) {
+    return true
+  }
+  return false
+}
+
+export function cinemaStageTile() {
+  const local = tileById.get('local-cinema')
+  if (local && local.stream) {
+    return local
+  }
+  // Prefer a tile that is actually the movie — never fall back to the host's mic/cam tile
+  // (that caused "audio only / black stage" until rejoin when play signaling beat the video track).
+  const cinemaRemote = session.tiles.find(t => tileLooksLikeCinema(t))
+  if (cinemaRemote) {
+    return cinemaRemote
+  }
+  if (session.cinema.moviePeerId) {
+    const byCinema = session.tiles.find(t =>
+      !t.local
+      && t.peerId === session.cinema.moviePeerId
+      && (
+        (t.streamId && String(t.streamId).endsWith('-cinema'))
+        || t.tracks.some(x => x.source && String(x.source).startsWith('cinema'))
+        || (session.cinema.playSource === 'stream' && t.stream
+          && t.stream.getVideoTracks().some(v => v.readyState !== 'ended'))
+      ))
+    if (byCinema) {
+      return byCinema
+    }
+  }
+  return null
+}
+
+/**
+ * Member tiles under the cinema stage (avatars / cams). Audio is played by RemoteAudioBus, not these tiles.
+ */
+export function cinemaMemberTiles() {
+  const stage = cinemaStageTile()
+  const stageId = stage && stage.streamId
+  return session.tiles.filter(t => {
+    if (t.streamId === 'local-cinema') {
+      return false
+    }
+    if (stageId && t.streamId === stageId) {
+      return false
+    }
+    if (t.local && t.streamId === 'local-cam') {
+      return false
+    }
+    return !!(t.stream && (
+      t.stream.getAudioTracks().some(a => a.readyState !== 'ended')
+      || t.stream.getVideoTracks().some(v => v.readyState !== 'ended')
+    ))
+  })
+}
+
+/**
+ * Every remote audio track to play. One entry per track so several mics are audible at once.
+ * Video tiles stay muted; Chromium often only renders audio from a single <video>.
+ */
+const remoteAudioStreamByTrack = new Map()
+
+export function remoteAudioSources() {
+  const live = new Set()
+  const out = []
+  for (const tile of session.tiles) {
+    void tile.rev
+    if (tile.local || !tile.stream) {
+      continue
+    }
+    for (const track of tile.stream.getAudioTracks()) {
+      if (track.readyState === 'ended') {
+        continue
+      }
+      live.add(track.id)
+      let stream = remoteAudioStreamByTrack.get(track.id)
+      if (!stream || stream.getAudioTracks()[0] !== track) {
+        stream = new MediaStream([track])
+        remoteAudioStreamByTrack.set(track.id, stream)
+      }
+      out.push({
+        key: tile.streamId + ':' + track.id,
+        trackId: track.id,
+        peerId: tile.peerId,
+        stream,
+        rev: tile.rev
+      })
+    }
+  }
+  for (const id of [...remoteAudioStreamByTrack.keys()]) {
+    if (!live.has(id)) {
+      remoteAudioStreamByTrack.delete(id)
+    }
+  }
+  return out
+}
+
+/** True if this peer currently publishes a mic/cinema/screen audio track. */
+export function peerHasAudio(peerId) {
+  const peer = session.peers.find(p => p.peerId === peerId)
+  if (peer && Array.isArray(peer.tracks)) {
+    return peer.tracks.some(t => t.kind === 'audio' || (t.source && /mic|audio|cinema/i.test(String(t.source))))
+  }
+  return session.tiles.some(t =>
+    !t.local && t.peerId === peerId && t.stream
+    && t.stream.getAudioTracks().some(a => a.readyState !== 'ended'))
+}
+
+export function togglePin(streamId) {
+  session.pinnedId = session.pinnedId === streamId ? null : streamId
+}
+
+function remoteVideo(tile) {
+  return tile.tracks.find(t => t.kind === 'video') || null
+}
+
+export async function setTileQuality(tile, preset) {
+  const video = remoteVideo(tile)
+  if (!video) {
+    return
+  }
+  tile.quality = preset
+  await session.client.setQuality(video.trackId, QUALITY[preset] || QUALITY.auto)
+}
+
+export async function togglePause(tile) {
+  const ids = tile.tracks.map(t => t.trackId)
+  if (!ids.length) {
+    return
+  }
+  tile.paused = !tile.paused
+  try {
+    await (tile.paused ? session.client.pause(ids) : session.client.resume(ids))
+  }
+  catch (e) {
+    tile.paused = !tile.paused
+    throw e
+  }
+}
+
+export async function takeSnapshot(tile) {
+  const video = remoteVideo(tile)
+  if (!video) {
+    return
+  }
+  session.snapshot = await session.client.snapshot(video.trackId, 960)
+}
+
+export function clearSnapshot() {
+  session.snapshot = ''
+}
+
+export async function toggleTileRecord(tile) {
+  const any = tile.tracks[0]
+  if (!any) {
+    return
+  }
+  if (session.recordingPeers[any.peerId]) {
+    await session.client.stopRecording('peer', any.peerId)
+  }
+  else {
+    await session.client.startRecording('peer', any.peerId)
+  }
+}
+
+export async function toggleRoomRecord() {
+  if (session.recording) {
+    await session.client.stopRecording('room')
+  }
+  else {
+    await session.client.startRecording('room')
+  }
+}
+
+export async function sendChat(text) {
+  const value = (text || '').trim()
+  if (!value || !session.client) {
+    return
+  }
+  await session.client.sendMessage(value)
+  note('我：' + value, false)
+}
+
+export async function startIngest(url) {
+  const value = (url || '').trim()
+  if (!value) {
+    return
+  }
+  await session.client.startIngest(value, value.split('/').pop(), true)
+  note('已接入 ' + value, true)
+}
+
+export async function stopIngest(peerId) {
+  await session.client.stopIngest(peerId)
+}
+
+export async function sipCall(number, follow) {
+  const value = (number || '').trim()
+  if (!value) {
+    return
+  }
+  await session.client.sipCall(value, { follow: follow || 'me' })
+}
+
+export async function sipHangup(peerId) {
+  await session.client.sipHangup(peerId)
+}
+
+export async function kick(peerId) {
+  await session.client.kick(peerId)
+}
+
+export async function loadStats() {
+  session.statsText = JSON.stringify(await session.client.getStats(), null, 2)
+}
+
+export function stageTile() {
+  if (session.pinnedId) {
+    const pinned = session.tiles.find(t => t.streamId === session.pinnedId)
+    if (pinned) {
+      return pinned
+    }
+  }
+  if (session.activeSpeaker) {
+    const speaking = session.tiles.find(t => t.speaking)
+    if (speaking) {
+      return speaking
+    }
+  }
+  return session.tiles.find(t => !t.local) || session.tiles[0] || null
+}

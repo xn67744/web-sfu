@@ -19,7 +19,7 @@ package dev.onvoid.webrtc.demo.javafx.control;
 import static java.util.Objects.nonNull;
 
 import dev.onvoid.webrtc.demo.javafx.control.skin.DesktopSourceViewSkin;
-import dev.onvoid.webrtc.media.video.desktop.DesktopFrame;
+import dev.onvoid.webrtc.media.video.VideoFrame;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.Skin;
@@ -33,7 +33,7 @@ public class DesktopSourceView extends Button {
 		initialize();
 	}
 
-	public void setDesktopFrame(DesktopFrame frame) {
+	public void setDesktopFrame(VideoFrame frame) {
 		DesktopSourceViewSkin skin = (DesktopSourceViewSkin) getSkin();
 
 		if (nonNull(skin)) {

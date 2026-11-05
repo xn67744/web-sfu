@@ -1,6 +1,7 @@
 package dev.onvoid.webrtc.sfu.utils;
 
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 import org.bytedeco.ffmpeg.avutil.AVDictionary;
 import org.bytedeco.javacpp.BytePointer;
 import org.bytedeco.javacpp.PointerPointer;
@@ -14,6 +15,7 @@ import org.bytedeco.ffmpeg.global.avutil;
 
 import java.nio.ByteBuffer;
 
+@Slf4j
 @Data
 public class VideoEncoder {
     private AVCodec codec;
@@ -45,7 +47,7 @@ public class VideoEncoder {
 
         int ret = avcodec.avcodec_send_frame(codecContext, avFrame);
         if (ret < 0) {
-            System.err.println("Error sending frame for encoding");
+            log.error("Error sending frame for encoding, ret={}", ret);
             return null;
         }
 
@@ -55,7 +57,7 @@ public class VideoEncoder {
         if (ret == avutil.AVERROR_EAGAIN() || ret == avutil.AVERROR_EOF) {
             return null;
         } else if (ret < 0) {
-            System.err.println("Error during encoding");
+            log.error("Error during encoding, ret={}", ret);
             return null;
         }
 

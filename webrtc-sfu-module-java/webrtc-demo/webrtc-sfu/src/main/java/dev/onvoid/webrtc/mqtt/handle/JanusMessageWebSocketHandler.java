@@ -527,7 +527,7 @@ public class JanusMessageWebSocketHandler extends TextWebSocketHandler {
 //                                }
 //                            }
 //                        }).start();
-                    System.out.println("启动 push 的线程");
+                    log.info("启动 push 的线程");
                 }
             }
         }catch (Exception e){

@@ -6,7 +6,6 @@ import com.google.common.collect.Lists;
 import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.demo.config.Configuration;
 import dev.onvoid.webrtc.demo.config.VideoConfiguration;
-import dev.onvoid.webrtc.media.CustomFrameTransformer;
 import dev.onvoid.webrtc.media.MediaStream;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
 import dev.onvoid.webrtc.media.audio.AudioOptions;
@@ -15,14 +14,25 @@ import dev.onvoid.webrtc.media.audio.AudioTrackSource;
 import dev.onvoid.webrtc.media.video.*;
 import dev.onvoid.webrtc.mqtt.handle.JanusMessageWebSocketHandler;
 import dev.onvoid.webrtc.sfu.enums.MsgType;
+import dev.onvoid.webrtc.sfu.media.MyAudioTrackSink;
+import dev.onvoid.webrtc.sfu.media.MyVideoTrackSink;
 import dev.onvoid.webrtc.sfu.model.NewContact;
 import dev.onvoid.webrtc.sfu.model.NewRTCIceCandidate;
 import dev.onvoid.webrtc.sfu.model.WSMessage;
 import dev.onvoid.webrtc.sfu.observers.CreateSDObserver;
 import dev.onvoid.webrtc.sfu.observers.SetSDObserver;
 import dev.onvoid.webrtc.sfu.service.SignalHandle;
+import dev.onvoid.webrtc.sfu.utils.AVRecorder;
+import dev.onvoid.webrtc.sfu.utils.AudioStorageService;
+import dev.onvoid.webrtc.sfu.utils.VideoStorageService;
+import javazoom.jl.converter.Converter;
+import javazoom.jl.decoder.JavaLayerException;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -64,7 +74,22 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
 
     private SignalHandle signalHandle;
 
-    private CustomFrameTransformer frameTransformer;
+    public static AVRecorder avRecorder;
+
+    private static AudioStorageService audioStorageService;
+
+    private static VideoStorageService videoStorageService;
+
+    public static boolean record = false;
+    static {
+        try {
+            avRecorder = new AVRecorder("E://webrtc-video.mp4", "E://webrtc-audio.mp3", 640, 480, 30, 2);
+            audioStorageService = new AudioStorageService("E://webrtc-audio.pcm");
+            videoStorageService = new VideoStorageService("E://webrtc-video.yuv");
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
 
     public NewPeerConnectionClient(Configuration config,
                                    NewContact contact,
@@ -81,6 +106,8 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
             peerConnection = factory.createPeerConnection(config.getRTCConfig(), this);
             //factory.createPeerConnection()
         });
+
+
     }
 
     /**
@@ -231,6 +258,7 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
                         addDataChannel();
                         //应答
                         createAnswer();
+
                     }
                 }
             });
@@ -260,7 +288,11 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
     public void removeIceCandidates(RTCIceCandidate[] candidates) {
         execute(() -> {
             drainIceCandidates();
-            peerConnection.removeIceCandidates(candidates);
+            if (candidates != null) {
+                for (RTCIceCandidate c : candidates) {
+                    peerConnection.removeIceCandidate(c);
+                }
+            }
         });
     }
 
@@ -294,7 +326,6 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
 
         AudioTrackSource audioSource = factory.createAudioSource(audioOptions);
         AudioTrack audioTrack = factory.createAudioTrack("audioTrack", audioSource);
-
         peerConnection.addTrack(audioTrack, List.of("stream"));
 
         for (RTCRtpTransceiver transceiver : peerConnection.getTransceivers()) {
@@ -334,7 +365,6 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
                 direction == RTCRtpTransceiverDirection.SEND_RECV) {
             videoSource.start();
         }
-
         peerConnection.addTrack(videoTrack, List.of("stream"));
 
         for (RTCRtpTransceiver transceiver : peerConnection.getTransceivers()) {
@@ -461,8 +491,10 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
      * 删除所有的ice
      */
     public void removeAllIceCandidates() {
-        if(null != queuedRemoteCandidates) {
-            peerConnection.removeIceCandidates(queuedRemoteCandidates.toArray(new RTCIceCandidate[queuedRemoteCandidates.size()]));
+        if (null != queuedRemoteCandidates) {
+            for (RTCIceCandidate c : queuedRemoteCandidates) {
+                peerConnection.removeIceCandidate(c);
+            }
         }
     }
 
@@ -545,22 +577,18 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
     }
 
     /**
-     * 移除candidate并发送给对端
-     * @param candidates The new ICE candidate.
+     * 移除 candidate 并发送给对端（0.20.0：单条 onIceCandidateRemoved）。
      */
     @Override
-    public void onIceCandidatesRemoved(RTCIceCandidate[] candidates) {
-        log.debug( " ===>onIceCandidatesRemoved");
+    public void onIceCandidateRemoved(RTCIceCandidate candidate) {
+        log.debug( " ===>onIceCandidateRemoved");
         if (isNull(peerConnection)) {
             log.error( "PeerConnection was not initialized");
             return;
         }
 
         try {
-            List<NewRTCIceCandidate> newCandidates = Lists.newArrayList();
-            for(RTCIceCandidate candidate : candidates){
-                newCandidates.add(new NewRTCIceCandidate(candidate));
-            }
+            List<NewRTCIceCandidate> newCandidates = Lists.newArrayList(new NewRTCIceCandidate(candidate));
             if(contact.getType() == NewContact.PeerConnectionDirect.RECIVE.getType()){
                 WSMessage wsMsg = new WSMessage(MsgType.candidates, JSONArray.toJSONString(newCandidates), contact.getToClientId(), contact.getSrcClientId());
                 wsMsg.setPctype(contact.getType());
@@ -628,11 +656,20 @@ public class NewPeerConnectionClient implements PeerConnectionObserver {
     @Override
     public void onTrack(RTCRtpTransceiver transceiver) {
         MediaStreamTrack track = transceiver.getReceiver().getTrack();
-        log.info("add new track ===> " + track.getId());
+        log.info("reciver client add new track ===> " + track.getId());
         //if (track.getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
             //VideoTrack videoTrack = (VideoTrack) track;
             //notify(peerConnectionContext.onRemoteVideoStream, true);
         //}
+        RTCRtpReceiver receiver = transceiver.getReceiver();
+        if (receiver.getTrack().getKind().equals(MediaStreamTrack.VIDEO_TRACK_KIND)) {
+            VideoTrack remoteVideoTrack = (VideoTrack) receiver.getTrack();
+            remoteVideoTrack.addSink(new MyVideoTrackSink(NewPeerConnectionClient.videoStorageService));
+        } else if (receiver.getTrack().getKind().equals(MediaStreamTrack.AUDIO_TRACK_KIND)) {
+            AudioTrack remoteAudioTrack = (AudioTrack) receiver.getTrack();
+            remoteAudioTrack.addSink(new MyAudioTrackSink(NewPeerConnectionClient.audioStorageService));
+            // Handle audio track
+        }
     }
 
     /**

@@ -37,6 +37,8 @@ public interface ParseContextService {
 
     void recordStream(WSMessage wsMessage);
 
+    void stopRecordStream(WSMessage wsMessage);
+
     void playVideo(WSMessage wsMessage);
 
     void dispatch(WSMessage wsMessage);

@@ -1,0 +1,11 @@
+sfu:
+  ice:
+    servers: [ ]
+    min-port: 0
+    max-port: 0
+  recording:
+    dir: target/test-recordings
+  ingest:
+    media-dir: target/test-recordings
+  motion:
+    enabled: true

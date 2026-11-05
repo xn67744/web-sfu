@@ -202,14 +202,14 @@ public class PeerConnectionClient implements PeerConnectionObserver {
 	}
 
 	@Override
-	public void onIceCandidatesRemoved(RTCIceCandidate[] candidates) {
+	public void onIceCandidateRemoved(RTCIceCandidate candidate) {
 		if (isNull(peerConnection)) {
 			LOGGER.log(Level.ERROR, "PeerConnection was not initialized");
 			return;
 		}
 
 		try {
-			signalingClient.send(contact, candidates);
+			signalingClient.send(contact, new RTCIceCandidate[]{ candidate });
 		}
 		catch (Exception e) {
 			LOGGER.log(Level.ERROR, "Send removed RTCIceCandidates failed", e);
@@ -595,8 +595,11 @@ public class PeerConnectionClient implements PeerConnectionObserver {
 	public void removeIceCandidates(RTCIceCandidate[] candidates) {
 		execute(() -> {
 			drainIceCandidates();
-
-			peerConnection.removeIceCandidates(candidates);
+			if (candidates != null) {
+				for (RTCIceCandidate c : candidates) {
+					peerConnection.removeIceCandidate(c);
+				}
+			}
 		});
 	}
 

@@ -6,8 +6,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import sipserver.com.core.sip.parameter.param.RCConnection;
 import sipserver.com.core.sip.parameter.param.RCDevice;
-import sipserver.com.core.sip.server.listener.MyJainSipCallListener;
-import sipserver.com.core.sip.server.listener.MyJainSipClientListener;
 import sipserver.com.executer.starter.ApplicationStarter;
 
 import java.util.HashMap;

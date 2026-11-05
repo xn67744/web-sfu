@@ -23,7 +23,7 @@ import dev.onvoid.webrtc.demo.service.PeerConnectionService;
 import dev.onvoid.webrtc.demo.view.DesktopSourceView;
 import dev.onvoid.webrtc.demo.view.DesktopSourcesView;
 import dev.onvoid.webrtc.media.video.desktop.DesktopCapturer;
-import dev.onvoid.webrtc.media.video.desktop.DesktopFrame;
+import dev.onvoid.webrtc.media.video.VideoFrame;
 import dev.onvoid.webrtc.media.video.desktop.DesktopSource;
 import dev.onvoid.webrtc.media.video.desktop.DesktopSourceType;
 import dev.onvoid.webrtc.media.video.desktop.ScreenCapturer;
@@ -104,16 +104,16 @@ public class DesktopSourcesPresenter extends Presenter<DesktopSourcesView> {
 
 	}
 
-	private void onScreenCapture(DesktopCapturer.Result result, DesktopFrame frame) {
+	private void onScreenCapture(DesktopCapturer.Result result, VideoFrame frame) {
 		setDesktopFrame(result, frame, capturingScreenSource, screenSourceMap);
 	}
 
-	private void onWindowCapture(DesktopCapturer.Result result, DesktopFrame frame) {
+	private void onWindowCapture(DesktopCapturer.Result result, VideoFrame frame) {
 		setDesktopFrame(result, frame, capturingWindowSource, windowSourceMap);
 	}
 
 	private void setDesktopFrame(DesktopCapturer.Result result,
-			DesktopFrame frame, DesktopSource source,
+			VideoFrame frame, DesktopSource source,
 			Map<DesktopSource, DesktopSourceView> map) {
 		if (result != DesktopCapturer.Result.SUCCESS) {
 			return;
