@@ -22,6 +22,7 @@ public class SfuProperties {
 	private final Ingest ingest = new Ingest();
 	private final Motion motion = new Motion();
 	private final Auth auth = new Auth();
+	private final Translation translation = new Translation();
 
 	public Ice getIce() {
 		return ice;
@@ -65,6 +66,10 @@ public class SfuProperties {
 
 	public Auth getAuth() {
 		return auth;
+	}
+
+	public Translation getTranslation() {
+		return translation;
 	}
 
 	public static class IceServer {
@@ -546,6 +551,39 @@ public class SfuProperties {
 
 		public void setTokenTtl(Duration tokenTtl) {
 			this.tokenTtl = tokenTtl;
+		}
+	}
+
+	/** Real-time speech translation. The GPU pipeline runs in the sidecar process. */
+	public static class Translation {
+		private boolean enabled = true;
+		/** WebSocket of tools/speech-translate (one socket per listener/speaker pair). */
+		private String sidecarUrl = "ws://127.0.0.1:9108/v1/stream";
+		/** PCM chunk forwarded to the sidecar. Shorter is snappier and costs more GPU. */
+		private int chunkMs = 400;
+
+		public boolean isEnabled() {
+			return enabled;
+		}
+
+		public void setEnabled(boolean enabled) {
+			this.enabled = enabled;
+		}
+
+		public String getSidecarUrl() {
+			return sidecarUrl;
+		}
+
+		public void setSidecarUrl(String sidecarUrl) {
+			this.sidecarUrl = sidecarUrl;
+		}
+
+		public int getChunkMs() {
+			return chunkMs;
+		}
+
+		public void setChunkMs(int chunkMs) {
+			this.chunkMs = chunkMs;
 		}
 	}
 }

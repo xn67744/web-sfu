@@ -1,0 +1,8 @@
+-r requirements.txt
+funasr
+kaldi-native-fbank
+modelscope
+transformers
+sentencepiece
+sacremoses
+accelerate

@@ -99,6 +99,13 @@ sfu:
 
   # SIP bridge (built with the "sip" Maven profile). The SIP side must speak WebRTC media (ICE + DTLS-SRTP),
   # e.g. a FreeSWITCH profile with WebRTC enabled.
+  # Real-time zh/en speech translation. Audio stays forwarded; a GPU sidecar
+  # (tools/speech-translate) returns a private translated track per listener.
+  translation:
+    enabled: true
+    sidecar-url: ws://127.0.0.1:9108/v1/stream
+    chunk-ms: 400
+
   sip:
     enabled: false
     local-ip: ""

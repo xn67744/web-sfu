@@ -182,6 +182,14 @@
               <strong>{{ p.peerId === session.peerId ? '★ ' : '' }}{{ p.name || p.peerId }}</strong>
               <div class="meta">{{ p.kind }}<template v-if="p.tracks && p.tracks.length"> · {{ p.tracks.map(t => t.source || t.kind).join('、') }}</template></div>
             </div>
+            <label v-if="session.features.translation && p.peerId !== session.peerId && p.kind !== 'INGEST'" class="translate">
+              <select :value="(session.translation[p.peerId] && session.translation[p.peerId].sourceLang) || ''" @change="onTranslate(p.peerId, $event.target.value)">
+                <option value="">原声</option>
+                <option value="zh">对方说中文，听英文</option>
+                <option value="en">对方说英文，听中文</option>
+              </select>
+              <span v-if="session.translation[p.peerId]" class="caption">只播放译文<template v-if="session.translation[p.peerId].caption"> · {{ session.translation[p.peerId].caption }}</template></span>
+            </label>
             <button v-if="p.kind === 'SIP'" type="button" @click="run(() => sipHangup(p.peerId))">挂断</button>
             <button v-else-if="p.kind === 'INGEST'" type="button" @click="run(() => stopIngest(p.peerId))">停止</button>
             <button v-else-if="can('admin') && p.peerId !== session.peerId" type="button" @click="run(() => kick(p.peerId))">移出</button>
@@ -314,6 +322,7 @@ import {
   setMic,
   setSpeaker,
   setTileQuality,
+  setTranslation,
   sipCall,
   sipHangup,
   stageTile,
@@ -377,6 +386,10 @@ watch(() => session.messages.length, async () => {
     log.value.scrollTop = log.value.scrollHeight
   }
 })
+
+function onTranslate(peerId, sourceLang) {
+  run(() => setTranslation(peerId, sourceLang))
+}
 
 function run(fn) {
   if (remoteAudio.value && remoteAudio.value.resume) {

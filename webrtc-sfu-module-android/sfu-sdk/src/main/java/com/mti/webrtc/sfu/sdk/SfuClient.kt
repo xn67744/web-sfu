@@ -193,6 +193,13 @@ class SfuClient(private val options: SfuOptions) {
 		request("sipHangup", JSONObject().put("peerId", peerId), onDone)
 	}
 
+	/** sourceLang is zh or en (the language that peer speaks); "off" restores the original audio. */
+	fun setTranslation(peerId: String, sourceLang: String, targetLang: String? = null, onDone: (Result<JSONObject?>) -> Unit = {}) {
+		val data = JSONObject().put("peerId", peerId).put("sourceLang", sourceLang)
+		if (!targetLang.isNullOrEmpty()) data.put("targetLang", targetLang)
+		request("setTranslation", data, onDone)
+	}
+
 	fun remoteTracks(): List<RemoteTrackInfo> = remote.values.toList()
 
 	private fun sourceFor(kind: String, source: String?): String {

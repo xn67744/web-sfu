@@ -134,6 +134,10 @@ flowchart LR
 
 服务端从音频帧的 audio level 扩展头读取各发布者的音量，按 `speaker.interval`（300ms）评估最响的人，设有门限 `threshold` 和保持时间 `hold`（1.5s，防止频繁切换），切换时广播 `activeSpeaker`。WHEP 和 SIP 的“跟随发言人”模式也基于这一结果。
 
+### 4.7 实时语音翻译
+
+翻译不走编码帧转发。收听者调用 `setTranslation` 后，`TranslationService` 在该发布者已解码的麦克风上挂 sink，把 16 kHz PCM 送到本机 sidecar；合成语音经该收听者订阅连接上的 `source=translation` 音轨发回。其他人的原声转发不变。模型、部署和客户端播放规则见 [docs/TRANSLATION.md](../../../docs/TRANSLATION.md)。
+
 ### 4.6 可靠性
 
 | 场景 | 处理 |
@@ -212,11 +216,12 @@ WebSocket 地址为 `/ws`，消息格式是 JSON：
 | `message` | `data, to?` | 业务消息，发给单人或全房间 |
 | `kick` | `peerId` | 需要 `admin` 权限 |
 | `sipCall` / `sipHangup` / `sipStatus` | `number, follow?, video?` / `peerId` | SIP 扩展（启用时可用） |
+| `setTranslation` | `peerId, sourceLang: zh\|en\|off, targetLang?` | 只给当前连接翻译该成员；`off` 去掉译文轨。见 [翻译文档](../../../docs/TRANSLATION.md) |
 | `ping` / `leave` | – | 心跳 / 离开 |
 
 ### 8.2 服务端通知
 
-`offer`（订阅 offer，附 mid→轨道映射）、`trickle`、`iceRestart`、`peerJoined`、`peerLeft`、`trackPublished`、`trackUnpublished`、`trackMuted`、`activeSpeaker`、`qualityChanged`、`message`、`recordingStarted`、`recordingStopped`、`motion`、`sipState`、`kicked`。
+`offer`（订阅 offer，附 mid→轨道映射）、`trickle`、`iceRestart`、`peerJoined`、`peerLeft`、`trackPublished`、`trackUnpublished`、`trackMuted`、`activeSpeaker`、`qualityChanged`、`message`、`recordingStarted`、`recordingStopped`、`motion`、`translation`（字幕：`peerId`、`sourceText`、`text`）、`sipState`、`kicked`。
 
 ### 8.3 旧协议到新协议的映射
 
@@ -264,6 +269,7 @@ WebSocket 地址为 `/ws`，消息格式是 JSON：
 | `speaker` | `enabled`、`interval`（300ms）、`threshold`（50）、`hold`（1.5s） |
 | `recording` / `ingest` | 录制目录与格式（mkv）；接入超时、硬件解码、编码格式、媒体目录 |
 | `motion` | `enabled`、`sample-fps`、`threshold`、`cooldown` |
+| `translation` | `enabled`、`sidecar-url`（`ws://127.0.0.1:9108/v1/stream`）、`chunk-ms`（400） |
 | `auth` | `secret`、`api-key`、`token-ttl` |
 | `sip` | `enabled`、`local-ip`、`local-port`、`domain`、`username`、`password`、`video`、`answer-timeout`、`incoming-room` |
 

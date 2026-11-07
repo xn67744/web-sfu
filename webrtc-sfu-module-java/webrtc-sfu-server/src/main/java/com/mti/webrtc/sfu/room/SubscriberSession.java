@@ -9,6 +9,8 @@ import com.mti.webrtc.sfu.rtc.Rtc;
 import com.mti.webrtc.sfu.rtc.SdpUtils;
 import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.media.MediaStream;
+import dev.onvoid.webrtc.media.audio.AudioTrack;
+import dev.onvoid.webrtc.media.audio.CustomAudioSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,6 +34,8 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 	private final SfuProperties props;
 	private final List<SendSlot> slots = new ArrayList<>();
 	private final Map<String, SendSlot> byTrack = new LinkedHashMap<>();
+	/** Translated speech injected for this listener only, keyed by the publisher peer id. */
+	private final Map<String, TranslationOutlet> translations = new java.util.concurrent.ConcurrentHashMap<>();
 	private final List<RTCIceCandidate> pendingCandidates = new ArrayList<>();
 	/** Slot attachments covered by the offer in flight (slot → attach sequence). */
 	private final Map<SendSlot, Integer> offered = new IdentityHashMap<>();
@@ -204,7 +208,66 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 			m.put("mid", slot.mid());
 			list.add(m);
 		}
+		for (TranslationOutlet outlet : translations.values()) {
+			if (outlet.transceiver.getMid() == null) {
+				continue;
+			}
+			list.add(outlet.describe());
+		}
 		return list;
+	}
+
+	/**
+	 * Adds a send-only Opus track that carries translated speech for one remote publisher.
+	 * Must run on the peer executor. The original mic track is left untouched.
+	 */
+	public void ensureTranslationTrack(String publisherPeerId) {
+		if (closed || translations.containsKey(publisherPeerId)) {
+			return;
+		}
+		ensurePc();
+		CustomAudioSource source = new CustomAudioSource();
+		String trackId = "tr-" + peer.id() + "-" + publisherPeerId;
+		AudioTrack track = manager.engine().factory().createAudioTrack(trackId, source);
+		String streamId = publisherPeerId + "-translation";
+		RTCRtpTransceiverInit init = new RTCRtpTransceiverInit();
+		init.direction = RTCRtpTransceiverDirection.SEND_ONLY;
+		init.streamIds = List.of(streamId);
+		RTCRtpTransceiver transceiver = pc.addTransceiver(MediaKind.AUDIO.mediaType(), init);
+		try {
+			transceiver.setCodecPreferences(manager.engine().subscriberAudioPreferences("opus"));
+		}
+		catch (Throwable e) {
+			LOG.warn("[{}] translation codec preferences rejected: {}", peer.id(), e.toString());
+		}
+		transceiver.getSender().setStreams(List.of(streamId));
+		transceiver.getSender().replaceTrack(track);
+		translations.put(publisherPeerId, new TranslationOutlet(publisherPeerId, trackId, streamId, source, track, transceiver));
+		negotiate();
+	}
+
+	/** 10 ms of 48 kHz mono s16le. Must run on the peer executor. */
+	public void pushTranslationPcm(String publisherPeerId, byte[] pcm48kMono) {
+		TranslationOutlet outlet = translations.get(publisherPeerId);
+		if (outlet == null || closed || pcm48kMono == null || pcm48kMono.length < 960) {
+			return;
+		}
+		outlet.source.pushAudio(pcm48kMono, 16, 48000, 1, 480);
+	}
+
+	public void closeTranslationTrack(String publisherPeerId) {
+		TranslationOutlet outlet = translations.remove(publisherPeerId);
+		if (outlet == null || closed) {
+			return;
+		}
+		try {
+			outlet.transceiver.setDirection(RTCRtpTransceiverDirection.INACTIVE);
+			outlet.track.setEnabled(false);
+		}
+		catch (Throwable e) {
+			LOG.debug("[{}] translation track stop: {}", peer.id(), e.toString());
+		}
+		negotiate();
 	}
 
 	public CompletableFuture<Void> handleAnswer(String sdp) {
@@ -461,6 +524,7 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 		}
 		slots.clear();
 		byTrack.clear();
+		translations.clear();
 		if (pc != null) {
 			pc.close();
 			pc = null;
@@ -481,5 +545,37 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 
 	@Override
 	public void onAddStream(MediaStream stream) {
+	}
+
+	private final class TranslationOutlet {
+		final String publisherPeerId;
+		final String trackId;
+		final String streamId;
+		final CustomAudioSource source;
+		final AudioTrack track;
+		final RTCRtpTransceiver transceiver;
+
+		TranslationOutlet(String publisherPeerId, String trackId, String streamId, CustomAudioSource source,
+				AudioTrack track, RTCRtpTransceiver transceiver) {
+			this.publisherPeerId = publisherPeerId;
+			this.trackId = trackId;
+			this.streamId = streamId;
+			this.source = source;
+			this.track = track;
+			this.transceiver = transceiver;
+		}
+
+		Map<String, Object> describe() {
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("trackId", trackId);
+			m.put("peerId", publisherPeerId);
+			m.put("kind", "audio");
+			m.put("source", "translation");
+			m.put("codec", "opus");
+			m.put("muted", false);
+			m.put("streamId", streamId);
+			m.put("mid", transceiver.getMid());
+			return m;
+		}
 	}
 }

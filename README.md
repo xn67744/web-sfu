@@ -82,6 +82,7 @@ webrtc-sfu/
 | 外部流 | 文件 / RTSP / HTTP-FLV / HLS 等接入；RTMP 可走 ffmpeg 中继 |
 | WHIP / WHEP | OBS、ffmpeg 推拉流 |
 | SIP | 外呼、来电进房（可选 profile） |
+| 实时翻译 | 收听者指定对方说中文或英文；GPU sidecar 合成译文，只送给这个人。架构与部署见 [docs/TRANSLATION.md](docs/TRANSLATION.md) |
 | 鉴权 | 入会 HMAC；REST `X-Api-Key` |
 
 ---
@@ -111,6 +112,7 @@ cd webrtc-sfu-module-web && npm install && npm run dev
 | `sfu.ice.announced-ip` | 对端可达的 ICE 地址（云上必填） |
 | `sfu.ice.min-port` / `max-port` | 媒体 UDP 范围，默认 40000–40999 |
 | `sfu.auth.secret` / `api-key` | 入会令牌与管理 API 密钥 |
+| `sfu.translation.*` | 实时翻译 sidecar 地址，默认 `ws://127.0.0.1:9108/v1/stream` |
 | `sfu.sip.*` | SIP 桥接（`enabled`、`local-ip`、`domain`…） |
 | `sfu.ingest.ffmpeg-path` | 可选；纯 RTMP 时做中继 |
 

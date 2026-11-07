@@ -98,3 +98,6 @@ output/
 # ---- Cursor / local agent (if ever under repo) ----
 .cursor/
 agent-transcripts/
+
+# Speech-translation weights (downloaded locally, not source)
+/tools/speech-translate/models/

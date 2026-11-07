@@ -235,7 +235,30 @@ sfu.ice.announced-ip: 192.168.1.10
 
 ---
 
-## 8. 鉴权（生产建议）
+## 8. 实时语音翻译（中英）
+
+架构、信令字段、模型目录和完整部署见 **[TRANSLATION.md](TRANSLATION.md)**。日常启动：
+
+1. 与 SFU 同机启动 sidecar（须是 CUDA 版 PyTorch，不能用 PyPI 默认的 CPU 包）：
+
+```bash
+cd tools/speech-translate
+python -m pip install torch==2.11.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements-gpu.txt
+powershell -File download-models.ps1
+python server.py
+```
+
+日志应是 `engine=cuda`。`SPEECH_ENGINE=mock` 只有提示音。
+
+2. 启动 SFU。`sfu.translation.sidecar-url` 默认 `ws://127.0.0.1:9108/v1/stream`，只给 SFU 连，不要暴露到公网。
+3. 会议成员列表里对**对方**选择语言。默认听原声；选了译文就只放译文。选回「原声」恢复。对方要已开麦。
+
+现在脚本下好的权重是「对方说中文，听英文」。英文说、听中文还要另放 `opus-mt-en-zh` 和中文配音模型，见翻译文档 §1.1。
+
+---
+
+## 9. 鉴权（生产建议）
 
 ```yaml
 sfu.auth:
@@ -251,7 +274,7 @@ sfu.auth:
 
 ---
 
-## 9. 常用 REST
+## 10. 常用 REST
 
 | 接口 | 说明 |
 |---|---|
@@ -268,7 +291,7 @@ sfu.auth:
 
 ---
 
-## 10. 排障清单
+## 11. 排障清单
 
 | 现象 | 排查 |
 |---|---|
@@ -276,6 +299,7 @@ sfu.auth:
 | 有信令无媒体 | `announced-ip`、防火墙 UDP 40000–40999、是否需 TURN |
 | 非本机打不开摄像头 | 是否 HTTPS / 安全上下文 |
 | 只能听到一个人 | 前端是否最新（`RemoteAudioBus`）；侧栏是否「开麦」；在听的一端验证 |
+| 选了翻译没有声音，或原声和译文叠在一起 | 见 [TRANSLATION.md](TRANSLATION.md) §4。先确认 sidecar 日志是 `engine=cuda`，页面已刷新到会显示「只播放译文」的版本 |
 | 影院只有声音无画面 | 部署最新前端并强刷；等关键帧或重进房；确认房主确实点了播放 |
 | RTMP 播不了 | 换 FLV/HLS，或配置 `sfu.ingest.ffmpeg-path` |
 | 背景效果失败 | `mediapipe` 静态资源是否随站点发布；控制台 `[bg-effect]` |
@@ -286,7 +310,7 @@ sfu.auth:
 
 ---
 
-## 11. 测试命令
+## 12. 测试命令
 
 ```bash
 cd webrtc-sfu-module-java/webrtc-sfu-server

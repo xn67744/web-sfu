@@ -58,33 +58,45 @@ const initial = computed(() => {
   return raw.slice(0, 1).toUpperCase()
 })
 
+const hearOriginal = computed(() => {
+  void session.playbackRev
+  void props.tile.rev
+  return !props.tile.local && !session.translation[props.tile.peerId]
+})
+
 function bind() {
   const node = el.value
   if (!node) {
     return
   }
   const stream = props.tile.stream
-  // Re-attach on every rev: cinema/mic often deliver audio first, then addTrack(video) on the
-  // same MediaStream. Browsers ignore late video tracks unless srcObject is set again.
-  if (node.srcObject === stream && stream) {
-    node.srcObject = null
+  const original = hearOriginal.value
+  // 原声走这个画面。选了译文后这里只留视频，译文由单独的音频元素播放。
+  let attached = stream || null
+  if (stream && !original) {
+    attached = props.tile.local
+      ? stream
+      : new MediaStream(stream.getVideoTracks().filter(t => t.readyState !== 'ended'))
   }
-  node.srcObject = stream || null
+  node.srcObject = null
+  node.srcObject = attached
+  node.muted = !original
+  node.volume = original ? 1 : 0
   const play = node.play()
   if (play && typeof play.catch === 'function') {
     play.catch(() => {})
   }
   const speaker = session.settings.speakerId
-  if (speaker && node.setSinkId) {
+  if (original && speaker && node.setSinkId) {
     node.setSinkId(speaker).catch(() => {})
   }
 }
 
 onMounted(bind)
 watch(() => props.tile.rev, bind)
-watch(() => session.settings.speakerId, bind)
 watch(() => props.tile.stream, bind)
 watch(hasVideo, bind)
+watch(hearOriginal, bind)
 
 function fullscreen() {
   const node = el.value && el.value.parentElement

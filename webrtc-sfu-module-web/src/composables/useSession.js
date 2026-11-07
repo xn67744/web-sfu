@@ -78,6 +78,12 @@ export const session = reactive({
   statsText: '',
   error: '',
   recordingPeers: {},
+  /** peerId → { sourceLang, targetLang, caption } for live speech translation */
+  translation: {},
+  /** Bumps when a peer's original mic should drop out of the audio bus. */
+  playbackRev: 0,
+  /** Hidden audio-only streams for translated speech (not shown as video tiles). */
+  translationAudios: [],
   blurBusy: false,
   /** 影院模式：房主播片，成员默认关摄像头、共享语音 */
   cinema: {
@@ -423,6 +429,13 @@ async function refreshPeers() {
 
 function bindClient(client) {
   client.on('track', info => {
+    if (info.source === 'translation') {
+      upsertTranslationAudio(info)
+      return
+    }
+    if (session.translation[info.peerId] && info.track && info.track.kind === 'audio') {
+      info.track.enabled = false
+    }
     const tile = ensureTile(info.streamId, { peerId: info.peerId, stream: info.stream })
     tile.stream = info.stream
     tile.peerId = info.peerId
@@ -445,6 +458,10 @@ function bindClient(client) {
     }
   })
   client.on('trackRemoved', info => {
+    if (info.source === 'translation') {
+      session.translationAudios = session.translationAudios.filter(a => a.trackId !== info.trackId)
+      return
+    }
     const tile = tileById.get(info.streamId)
     if (!tile || tile.local) {
       return
@@ -486,6 +503,13 @@ function bindClient(client) {
     }
     const text = typeof m.data === 'string' ? m.data : JSON.stringify(m.data)
     note(peerName(m.from) + '：' + text, false)
+  })
+  client.on('translation', m => {
+    const slot = session.translation[m.peerId]
+    if (slot) {
+      slot.caption = m.text || ''
+      slot.sourceText = m.sourceText || ''
+    }
   })
   client.on('qualityChanged', q => {
     note('画质调整 ' + (q.trackId || '') + ' → ' + q.mode + (q.congestion ? '（网络拥塞）' : ''), true)
@@ -712,9 +736,61 @@ function teardownMedia() {
   cinemaFileObjectUrl = null
 }
 
+function upsertTranslationAudio(info) {
+  const trackId = info.trackId || (info.track && info.track.id)
+  const row = {
+    key: info.streamId + ':' + trackId,
+    trackId,
+    peerId: info.peerId,
+    stream: info.stream,
+    rev: Date.now()
+  }
+  const rest = session.translationAudios.filter(a => a.trackId !== trackId)
+  rest.push(row)
+  session.translationAudios = rest
+}
+
+function setOriginalAudio(peerId, enabled) {
+  for (const tile of session.tiles) {
+    if (tile.local || tile.peerId !== peerId || !tile.stream) {
+      continue
+    }
+    for (const track of tile.stream.getAudioTracks()) {
+      track.enabled = enabled
+    }
+  }
+}
+
+export async function setTranslation(peerId, sourceLang) {
+  if (!session.client) {
+    return
+  }
+  const off = !sourceLang
+  const targetLang = sourceLang === 'zh' ? 'en' : 'zh'
+  await session.client.request('setTranslation', off
+    ? { peerId, sourceLang: 'off' }
+    : { peerId, sourceLang, targetLang })
+  if (off) {
+    delete session.translation[peerId]
+    setOriginalAudio(peerId, true)
+  }
+  else {
+    session.translation[peerId] = {
+      sourceLang,
+      targetLang,
+      caption: '',
+      sourceText: ''
+    }
+    setOriginalAudio(peerId, false)
+  }
+  session.playbackRev++
+}
+
 export async function leave() {
   const client = session.client
   session.joined = false
+  session.translation = {}
+  session.translationAudios = []
   teardownMedia()
   session.client = null
   session.status = '已离开'
@@ -1422,28 +1498,48 @@ const remoteAudioStreamByTrack = new Map()
 export function remoteAudioSources() {
   const live = new Set()
   const out = []
+  void session.playbackRev
+  // 译文只在这个人被选中时播放。原声由对方的画面元素播放，避免两路叠在一起。
+  for (const extra of session.translationAudios) {
+    const stream = extra.stream
+    if (!stream) {
+      continue
+    }
+    const on = !!session.translation[extra.peerId]
+    for (const track of stream.getAudioTracks()) {
+      if (track.readyState === 'ended') {
+        continue
+      }
+      track.enabled = on
+      if (!on) {
+        continue
+      }
+      live.add(track.id)
+      let isolated = remoteAudioStreamByTrack.get(track.id)
+      if (!isolated || isolated.getAudioTracks()[0] !== track) {
+        isolated = new MediaStream([track])
+        remoteAudioStreamByTrack.set(track.id, isolated)
+      }
+      out.push({
+        key: extra.key,
+        trackId: track.id,
+        peerId: extra.peerId,
+        stream: isolated,
+        rev: extra.rev
+      })
+    }
+  }
   for (const tile of session.tiles) {
     void tile.rev
     if (tile.local || !tile.stream) {
       continue
     }
+    const original = !session.translation[tile.peerId]
     for (const track of tile.stream.getAudioTracks()) {
       if (track.readyState === 'ended') {
         continue
       }
-      live.add(track.id)
-      let stream = remoteAudioStreamByTrack.get(track.id)
-      if (!stream || stream.getAudioTracks()[0] !== track) {
-        stream = new MediaStream([track])
-        remoteAudioStreamByTrack.set(track.id, stream)
-      }
-      out.push({
-        key: tile.streamId + ':' + track.id,
-        trackId: track.id,
-        peerId: tile.peerId,
-        stream,
-        rev: tile.rev
-      })
+      track.enabled = original
     }
   }
   for (const id of [...remoteAudioStreamByTrack.keys()]) {

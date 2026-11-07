@@ -623,6 +623,18 @@
 		sipHangup(peerId) {
 			return this.request('sipHangup', { peerId });
 		}
+
+		/**
+		 * Hear `peerId` translated. sourceLang is the language they speak (`zh` or `en`);
+		 * pass `off` to restore their original audio.
+		 */
+		setTranslation(peerId, sourceLang, targetLang) {
+			const data = { peerId, sourceLang: sourceLang || 'off' };
+			if (targetLang) {
+				data.targetLang = targetLang;
+			}
+			return this.request('setTranslation', data);
+		}
 	}
 
 	SfuClient.SfuError = SfuError;

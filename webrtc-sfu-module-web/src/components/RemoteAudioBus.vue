@@ -59,8 +59,19 @@ watch(items, (next) => {
     if (!keys.has(key)) {
       if (el) {
         el.srcObject = null
+        el.pause()
       }
       bound.value.delete(key)
+    }
+  }
+  for (const el of bound.value.values()) {
+    if (!el) {
+      continue
+    }
+    el.muted = false
+    const p = el.play()
+    if (p && p.catch) {
+      p.catch(() => {})
     }
   }
 }, { flush: 'post' })
