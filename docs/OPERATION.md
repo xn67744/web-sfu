@@ -166,6 +166,9 @@ server {
 |---|---|
 | 本地文件 | 选 mp4/webm 等 →「播放」（浏览器 `captureStream` 推流） |
 | 网络流 | 填 `http(s)://…flv|.m3u8`、`rtsp://` 等 →「播放」（服务端 ingest） |
+| 阅读文档 | 选 `.docx` 或 `.txt` →「开始朗读」。`tools/speech-translate` 里的 MMS 语音合成后，由房主推一路音频，其他人听到同一段朗读；舞台显示正文，当前读到的字是黄底，已经读过的字保持黄色 |
+
+阅读文档使用 sidecar 里的 CosyVoice（FunAudioLLM，和 FunASR 同一套语音模型）流式合成，不使用 Windows 系统语音。权重在 `models/cosyvoice-300m-sft`，普通话音色是「中文女」。音频按短句边生成边播放，高亮跟着已经播出的声音走。听众的高亮比房主晚约 0.2 秒，用来对齐网络播放。超过 2 万字时只朗读前面的部分。点「停止」结束朗读。
 
 纯 `rtmp://` 可能不被内置解码器支持：可改 HTTP-FLV/HLS，或配置 `sfu.ingest.ffmpeg-path` 做 RTMP→HLS 中继。
 

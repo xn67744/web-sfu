@@ -111,7 +111,7 @@ public class RoomManager {
 				room.addPeer(peer);
 				LOG.info("[{}] joined room {} as {} ({} peers)", id, roomId, kind, room.peers().size());
 				room.broadcast("peerJoined", Map.of("peerId", id, "name", peer.name(), "kind", kind.name(),
-						"metadata", peer.metadata()), id);
+						"joinedAt", peer.joinedAt(), "metadata", peer.metadata()), id);
 				if (subscribe) {
 					List<TrackForwarder> existing = new ArrayList<>(room.tracks());
 					peer.executor().execute(() -> {

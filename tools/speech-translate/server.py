@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import sys
 import threading
 from pathlib import Path
 
@@ -37,7 +38,7 @@ CATALOG = {
     "zh-en": ("opus-mt-zh-en", "Helsinki-NLP/opus-mt-zh-en", "pytorch_model.bin", 312_087_009),
     "en-zh": ("opus-mt-en-zh", "Helsinki-NLP/opus-mt-en-zh", "pytorch_model.bin", 312_087_009),
     "en": ("mms-tts-eng", "facebook/mms-tts-eng", "model.safetensors", 145_227_512),
-    "zh": ("mms-tts-cmn", "facebook/mms-tts-cmn", "model.safetensors", 50_000_000),
+    "zh": ("cosyvoice-300m-sft", "iic/CosyVoice-300M-SFT", "llm.pt", 1_000_000_000),
 }
 
 
@@ -115,6 +116,9 @@ class MockEngine:
             state.pending = np.zeros(0, dtype=np.int16)
             state.spoke = False
         return events
+
+    def speak_document(self, text: str, lang: str):
+        raise RuntimeError("朗读服务在模拟模式，没有真实语音")
 
 
 def _tone(freq: float, seconds: float) -> bytes:
@@ -251,7 +255,153 @@ class GpuEngine:
             out = model.generate(**batch, max_new_tokens=128)
         return tok.batch_decode(out, skip_special_tokens=True)[0].strip()
 
+    def speak_document(self, text: str, lang: str):
+        """Synthesize text with this sidecar's voice and return PCM plus character times."""
+        lang = "zh" if lang == "zh" else "en"
+        text = (text or "").strip()
+        if not text:
+            raise RuntimeError("没有可朗读的文字")
+        if lang == "zh":
+            return self._collect_cosyvoice(text)
+        _folder, local = resolve_model(lang)
+        if not local:
+            if lang == "zh":
+                raise RuntimeError("中文语音模型还没有放在 models/vits-cmn 目录里")
+            raise RuntimeError("英文语音模型 mms-tts-eng 还没有放在 models 目录里")
+        with _gpu_lock:
+            self._ensure_tts(lang)
+            tok = self.tts_tok[lang]
+            model = self.tts[lang]
+            payload, origins = _tts_payload(tok, text)
+            encoded = tok(payload, return_tensors="pt")
+            input_ids = encoded["input_ids"].to(self.device)
+            attention = encoded.get("attention_mask")
+            if attention is not None:
+                attention = attention.to(self.device)
+            captured = {}
+            predictor = model.duration_predictor
+            original = predictor.forward
+
+            def spy(*args, **kwargs):
+                result = original(*args, **kwargs)
+                captured["log"] = result.detach()
+                captured["mask"] = args[1].detach() if len(args) > 1 else None
+                return result
+
+            predictor.forward = spy
+            try:
+                with self.torch.no_grad():
+                    wave = model(input_ids, attention_mask=attention, **_speaker_kwargs(model)).waveform
+            finally:
+                predictor.forward = original
+            audio = wave.squeeze().detach().cpu().numpy()
+            audio = np.clip(audio, -1.0, 1.0)
+            pcm = (audio * 32767.0).astype(np.int16).tobytes()
+            rate = int(model.config.sampling_rate)
+            frames = _duration_frames(self.torch, captured, model)
+            marks = _character_marks(tok, payload, frames, audio.size, rate, model, origins)
+            LOG.info("speak %s chars=%d samples=%d marks=%d", lang, len(text), audio.size, len(marks))
+            return {"pcm": pcm, "rate": rate, "marks": marks}
+
+    def _collect_cosyvoice(self, text: str):
+        with _gpu_lock:
+            parts = []
+            marks = []
+            rate = 22050
+            done = 0
+            clause = None
+            clause_samples = 0
+            clause_start = 0
+            for item in self.iter_cosyvoice(text, "zh"):
+                key = (item["textStart"], item["textEnd"])
+                if clause != key:
+                    clause = key
+                    clause_samples = 0
+                    clause_start = done
+                n = len(item["pcm"]) // 2
+                parts.append(item["pcm"])
+                clause_samples += n
+                done += n
+                rate = item["rate"]
+                if item["final"] and clause_samples:
+                    span = max(1, item["textEnd"] - item["textStart"])
+                    for i in range(span):
+                        if text[item["textStart"] + i].isspace():
+                            continue
+                        marks.append({
+                            "pos": item["textStart"] + i,
+                            "len": 1,
+                            "ms": int((clause_start + clause_samples * i / span) * 1000 / rate),
+                        })
+            if not parts:
+                raise RuntimeError("语音合成没有产生音频")
+            LOG.info("speak zh chars=%d samples=%d marks=%d", len(text), done, len(marks))
+            return {"pcm": b"".join(parts), "rate": rate, "marks": marks}
+
+    def iter_cosyvoice(self, text: str, lang: str):
+        """Yield int16 PCM chunks as CosyVoice generates them."""
+        self._ensure_cosyvoice()
+        for start, end in _clauses(text, 40):
+            piece = text[start:end]
+            lead = len(piece) - len(piece.lstrip())
+            trail = len(piece) - len(piece.rstrip())
+            body_start = start + lead
+            body_end = end - trail
+            if body_start >= body_end:
+                continue
+            spoken = text[body_start:body_end]
+            if not spoken.strip():
+                continue
+            spk = self.cosy_zh if _guess_lang(spoken) == "zh" else self.cosy_en
+            pending = None
+            produced = 0
+            for out in self.cosy.inference_sft(spoken, spk, stream=True):
+                pcm = _pcm_from_wave(out["tts_speech"])
+                if not pcm:
+                    continue
+                if pending is not None:
+                    yield pending
+                pending = {
+                    "pcm": pcm,
+                    "rate": self.cosy_rate,
+                    "textStart": body_start,
+                    "textEnd": body_end,
+                    "final": False,
+                }
+                produced += len(pcm) // 2
+            if pending is None:
+                continue
+            pending["final"] = True
+            yield pending
+            LOG.info("speak cosyvoice chars=%d samples=%d", len(spoken), produced)
+
+    def _ensure_cosyvoice(self):
+        if getattr(self, "cosy", None) is not None:
+            return
+        root = Path(__file__).resolve().parent
+        sys.path.insert(0, str(root / "third_party" / "CosyVoice-main"))
+        sys.path.insert(0, str(root / "third_party" / "Matcha-TTS-main"))
+        model_dir = MODEL_ROOT / "cosyvoice-300m-sft"
+        marker = model_dir / "llm.pt"
+        if not marker.is_file() or marker.stat().st_size < 500_000_000:
+            raise RuntimeError("中文语音模型还没有放在 models/cosyvoice-300m-sft")
+        _slim_cosyvoice_yaml(model_dir / "cosyvoice.yaml")
+        from cosyvoice.cli.cosyvoice import CosyVoice
+        LOG.info("loading CosyVoice from %s", model_dir)
+        self.cosy = CosyVoice(str(model_dir), load_jit=False, load_trt=False, fp16=False)
+        self.cosy_rate = int(self.cosy.sample_rate)
+        speakers = list(self.cosy.list_available_spks())
+        self.cosy_zh = _pick_speaker(speakers, "中文女")
+        self.cosy_en = _pick_speaker(speakers, "英文女")
+        LOG.info("CosyVoice ready zh=%s en=%s rate=%s", self.cosy_zh, self.cosy_en, self.cosy_rate)
+
     def _speak(self, text: str, target: str) -> bytes:
+        if target == "zh":
+            try:
+                return b"".join(item["pcm"] for item in self.iter_cosyvoice(text, "zh"))
+            except Exception:
+                LOG.exception("chinese voice is not available; caption only")
+                return b""
         try:
             self._ensure_tts(target)
         except Exception:
@@ -259,11 +409,212 @@ class GpuEngine:
             return b""
         tok = self.tts_tok[target]
         model = self.tts[target]
-        inputs = tok(text, return_tensors="pt").to(self.device)
+        payload, _origins = _tts_payload(tok, text)
+        inputs = tok(payload, return_tensors="pt").to(self.device)
         with self.torch.no_grad():
-            wave = model(**inputs).waveform.squeeze().detach().cpu().numpy()
+            wave = model(**inputs, **_speaker_kwargs(model)).waveform.squeeze().detach().cpu().numpy()
         wave = np.clip(wave, -1.0, 1.0)
         return (wave * 32767.0).astype(np.int16).tobytes()
+
+
+def _duration_frames(torch, captured, model):
+    log_duration = captured.get("log")
+    mask = captured.get("mask")
+    if log_duration is None or mask is None:
+        return []
+    rate = float(getattr(model, "speaking_rate", 1.0) or 1.0)
+    duration = torch.ceil(torch.exp(log_duration) * mask * (1.0 / rate))
+    return [int(v) for v in duration.detach().float().cpu().numpy().reshape(-1)]
+
+
+def _clauses(text: str, limit: int):
+    """Split on punctuation so the first words can be spoken before the rest is ready."""
+    breaks = "。！？；\n!?;，、,"
+    start = 0
+    last = 0
+    for i, ch in enumerate(text):
+        if ch in breaks:
+            last = i + 1
+        if i + 1 - start >= limit and last > start:
+            yield start, last
+            start = last
+            last = start
+        elif i + 1 - start >= limit:
+            yield start, i + 1
+            start = i + 1
+            last = start
+    if start < len(text):
+        yield start, len(text)
+
+
+def _pcm_from_wave(wave) -> bytes:
+    audio = wave.detach().float().cpu().numpy().reshape(-1)
+    if audio.size == 0:
+        return b""
+    audio = np.clip(audio, -1.0, 1.0)
+    return (audio * 32767.0).astype(np.int16).tobytes()
+
+
+def _pick_speaker(speakers, name: str) -> str:
+    if name in speakers:
+        return name
+    if speakers:
+        return speakers[0]
+    raise RuntimeError("CosyVoice 没有可用的音色")
+
+
+def _slim_cosyvoice_yaml(path: Path):
+    """Drop the training-only tags. They import pyworld, which this machine does not need."""
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8")
+    if "cosyvoice.dataset.processor" not in text:
+        return
+    kept = []
+    skip = False
+    for line in text.splitlines():
+        if line.startswith("parquet_opener:") or line.startswith("tokenize:") or line.startswith("filter:") \
+                or line.startswith("resample:") or line.startswith("compute_fbank:") \
+                or line.startswith("parse_embedding:") or line.startswith("shuffle:") \
+                or line.startswith("sort:") or line.startswith("batch:") or line.startswith("padding:") \
+                or line.startswith("data_pipeline:"):
+            skip = True
+            continue
+        if skip:
+            if line and not line.startswith(" ") and not line.startswith("#") and not line.startswith("-") and not line.startswith("]"):
+                skip = False
+            else:
+                continue
+        kept.append(line)
+    path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+
+def _speaker_kwargs(model):
+    if int(getattr(model.config, "num_speakers", 1) or 1) > 1:
+        return {"speaker_id": 0}
+    return {}
+
+
+def _needs_pinyin(tokenizer, text):
+    if not any("\u4e00" <= ch <= "\u9fff" for ch in text):
+        return False
+    encoder = getattr(tokenizer, "encoder", {})
+    return not any("\u4e00" <= ch <= "\u9fff" for token in encoder for ch in token)
+
+
+def _tts_payload(tokenizer, text):
+    """Return the string the voice model can read, plus original-character indexes."""
+    if not _needs_pinyin(tokenizer, text):
+        return text, None
+    try:
+        from pypinyin import Style, lazy_pinyin
+    except ImportError as exc:
+        raise RuntimeError("中文语音需要 pypinyin，请先安装 pypinyin") from exc
+    syllables = lazy_pinyin(text, style=Style.TONE, tone_sandhi=True)
+    if len(syllables) != len(text):
+        syllables = []
+        for ch in text:
+            got = lazy_pinyin(ch, style=Style.TONE)
+            syllables.append(got[0] if got else ch)
+    encoder = tokenizer.encoder
+    pieces = []
+    origins = []
+    for index, syllable in enumerate(syllables[:len(text)]):
+        kept = "".join(ch for ch in syllable if ch in encoder)
+        if not kept:
+            continue
+        pieces.append(kept)
+        origins.extend([index] * len(kept))
+    payload = "".join(pieces)
+    if not payload:
+        raise RuntimeError("这段文字没有可以朗读的中文")
+    return payload, origins
+
+
+def _character_marks(tokenizer, text, frames, samples, sample_rate, model, origins=None):
+    total_ms = 0 if sample_rate <= 0 else int(samples * 1000 / sample_rate)
+    if samples <= 0:
+        return []
+    tokens = tokenizer.tokenize(text)
+    if origins is not None and (not frames or len(frames) != len(tokens)):
+        return _linear_marks_at(origins, total_ms)
+    if not frames or len(frames) != len(tokens):
+        return _linear_marks(text, total_ms)
+    blank = tokenizer.convert_ids_to_tokens(0) if getattr(tokenizer, "add_blank", False) else None
+    if origins is None:
+        origins = _source_indexes(tokenizer, text)
+        mismatch = _linear_marks(text, total_ms)
+    else:
+        mismatch = _linear_marks_at(origins, total_ms)
+    spoken = [token for token in tokens if token != blank]
+    if len(spoken) != len(origins):
+        return mismatch
+    rates = getattr(model.config, "upsample_rates", None) or [1]
+    hop = 1
+    for value in rates:
+        hop *= int(value)
+    predicted = max(1, sum(frames) * hop)
+    scale = samples / predicted
+    cursor = 0.0
+    marks = []
+    origin_at = 0
+    for token, frame_count in zip(tokens, frames):
+        if token != blank and origin_at < len(origins):
+            pos = origins[origin_at]
+            origin_at += 1
+            if not marks or marks[-1]["pos"] != pos:
+                marks.append({"pos": int(pos), "len": 1, "ms": int(cursor)})
+        cursor += frame_count * hop / sample_rate * 1000.0 * scale
+    return marks or _linear_marks(text, total_ms)
+
+
+def _source_indexes(tokenizer, text):
+    work = tokenizer.normalize_text(text) if getattr(tokenizer, "normalize", False) else text
+    work = tokenizer._preprocess_char(work)
+    if getattr(tokenizer, "is_uroman", False) and re.search(r"[^\x00-\x7F]", work):
+        return _uroman_indexes(tokenizer, work, text)
+    if len(work) != len(text):
+        work = text
+    if getattr(tokenizer, "normalize", False):
+        return [i for i, ch in enumerate(work) if ch in tokenizer.encoder]
+    return list(range(len(work)))
+
+
+def _uroman_indexes(tokenizer, work, original):
+    try:
+        import uroman as ur
+    except ImportError as exc:
+        raise RuntimeError("中文语音需要 uroman，请先安装 uroman") from exc
+    romanizer = ur.Uroman()
+    indexes = []
+    base = original if len(original) == len(work) else work
+    for i, ch in enumerate(base):
+        if ch.isspace():
+            continue
+        roman = romanizer.romanize_string(work[i] if i < len(work) else ch)
+        roman = "".join(c for c in roman if c in tokenizer.encoder)
+        indexes.extend([i] * len(roman))
+    return indexes
+
+
+def _linear_marks(text, total_ms):
+    indexes = [i for i, ch in enumerate(text) if not ch.isspace()]
+    return _linear_marks_at(indexes or [0], total_ms)
+
+
+def _linear_marks_at(indexes, total_ms):
+    seen = []
+    for pos in indexes:
+        if not seen or seen[-1] != pos:
+            seen.append(pos)
+    step = len(seen)
+    return [{"pos": int(pos), "len": 1, "ms": int(total_ms * n / step)} for n, pos in enumerate(seen)]
+
+
+def _guess_lang(text: str) -> str:
+    cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+    letters = sum(1 for ch in text if ch.isascii() and ch.isalpha())
+    return "zh" if cjk and cjk >= letters else "en"
 
 
 def load_engine():
@@ -294,6 +645,26 @@ async def handle(ws):
                 msg = json.loads(message)
             except json.JSONDecodeError:
                 continue
+            if msg.get("type") == "speak":
+                spoken = (msg.get("text") or "").strip()
+                lang = msg.get("lang") or _guess_lang(spoken)
+                if msg.get("stream"):
+                    await _stream_speak(ws, engine, spoken, lang)
+                    continue
+                try:
+                    result = await asyncio.to_thread(engine.speak_document, spoken, lang)
+                except Exception as exc:
+                    LOG.warning("speak failed: %s", exc)
+                    await ws.send(json.dumps({"type": "error", "message": str(exc)}))
+                    continue
+                await ws.send(json.dumps({
+                    "type": "speech",
+                    "sampleRate": result["rate"],
+                    "marks": result["marks"],
+                    "engine": engine.name,
+                }))
+                await ws.send(result["pcm"])
+                continue
             if msg.get("type") == "start":
                 source = msg.get("source") or "en"
                 target = msg.get("target") or ("zh" if source == "en" else "en")
@@ -308,6 +679,49 @@ async def handle(ws):
             }))
             if pcm:
                 await ws.send(pcm)
+
+
+async def _stream_speak(ws, engine, text: str, lang: str):
+    if not hasattr(engine, "iter_cosyvoice"):
+        await ws.send(json.dumps({"type": "error", "message": "朗读服务在模拟模式，没有真实语音"}, ensure_ascii=False))
+        return
+    loop = asyncio.get_running_loop()
+    queue = asyncio.Queue()
+    stop = threading.Event()
+
+    def run():
+        try:
+            with _gpu_lock:
+                for item in engine.iter_cosyvoice(text, lang):
+                    if stop.is_set():
+                        return
+                    loop.call_soon_threadsafe(queue.put_nowait, ("chunk", item))
+            loop.call_soon_threadsafe(queue.put_nowait, ("end", None))
+        except Exception as exc:
+            loop.call_soon_threadsafe(queue.put_nowait, ("error", exc))
+
+    worker = asyncio.create_task(asyncio.to_thread(run))
+    try:
+        while True:
+            kind, item = await queue.get()
+            if kind == "end":
+                await ws.send(json.dumps({"type": "speech-end"}))
+                break
+            if kind == "error":
+                LOG.warning("speak failed: %s", item)
+                await ws.send(json.dumps({"type": "error", "message": str(item)}, ensure_ascii=False))
+                break
+            await ws.send(json.dumps({
+                "type": "speech-chunk",
+                "sampleRate": item["rate"],
+                "textStart": item["textStart"],
+                "textEnd": item["textEnd"],
+                "final": item["final"],
+            }, ensure_ascii=False))
+            await ws.send(item["pcm"])
+    finally:
+        stop.set()
+        await worker
 
 
 async def main():

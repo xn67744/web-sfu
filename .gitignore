@@ -101,3 +101,4 @@ agent-transcripts/
 
 # Speech-translation weights (downloaded locally, not source)
 /tools/speech-translate/models/
+/tools/speech-translate/third_party/

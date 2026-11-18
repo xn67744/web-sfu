@@ -31,8 +31,9 @@
       <section class="stage-wrap">
         <!-- 影院：主画面为电影 -->
         <div v-if="cinemaActive" class="cinema-stage">
+          <DocumentStage v-if="session.cinema.playSource === 'doc'" />
           <VideoTile
-            v-if="cinemaStage"
+            v-else-if="cinemaStage"
             :tile="cinemaStage"
             stage
             :pinned="session.pinnedId === cinemaStage.streamId"
@@ -44,8 +45,9 @@
             @pin="togglePin(cinemaStage.streamId)"
           />
           <div v-else class="cinema-empty">
-            <p>等待房主播放电影</p>
-            <p class="hint">成员摄像头默认关闭，语音保持共享</p>
+            <p v-if="isCinemaHost()">从下方选择本地文件、网络流或阅读文档</p>
+            <p v-else>等待房主播放电影或阅读文档</p>
+            <p class="hint">房主是最早进入房间的人，播放和朗读按钮只在房主这一页</p>
           </div>
           <!-- 成员条：必须挂载 VideoTile 才能稳定播放远端麦克风（与宫格模式同一路径） -->
           <div v-if="cinemaMembers.length" class="cinema-voice-strip" data-cinema-voice>
@@ -67,6 +69,7 @@
             <div class="cinema-play-modes">
               <button type="button" :class="{ on: playMode === 'file' }" @click="playMode = 'file'">本地文件</button>
               <button type="button" :class="{ on: playMode === 'stream' }" @click="playMode = 'stream'">网络流</button>
+              <button type="button" :class="{ on: playMode === 'doc' }" @click="playMode = 'doc'">阅读文档</button>
             </div>
             <div v-if="playMode === 'file'" class="cinema-play-row">
               <input
@@ -79,13 +82,26 @@
               <span class="cinema-file-name">{{ pickedFileName || '未选择文件' }}</span>
               <button type="button" class="primary" :disabled="!pickedFile" @click="run(playLocalFile)">播放</button>
             </div>
-            <div v-else class="cinema-play-row">
+            <div v-else-if="playMode === 'stream'" class="cinema-play-row">
               <input
                 v-model="movieUrl"
                 placeholder="推荐 http(s)://…flv 或 .m3u8、rtsp://；纯 RTMP 可能不被支持"
                 @keydown.enter.prevent="run(playStream)"
               >
               <button type="button" class="primary" @click="run(playStream)">播放</button>
+            </div>
+            <div v-else class="cinema-play-row">
+              <input
+                ref="docInput"
+                type="file"
+                accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                class="cinema-file"
+                @change="onPickDoc"
+              >
+              <span class="cinema-file-name">{{ docFileName || '未选择文档' }}</span>
+              <button type="button" class="primary" :disabled="!docFile || docBusy" @click="run(readDocument)">
+                {{ docBusy ? '合成中…' : '开始朗读' }}
+              </button>
             </div>
             <div class="cinema-play-row">
               <button
@@ -152,14 +168,15 @@
             v-for="p in people"
             :key="p.peerId"
             class="cinema-person"
-            :class="{ speaking: p.peerId === session.activeSpeaker, host: p.peerId === session.cinema.hostPeerId }"
+            :class="{ speaking: p.peerId === session.activeSpeaker, host: session.cinema.active && p.peerId === cinemaHostPeerId() }"
           >
             <div class="avatar-sm">{{ avatarLetter(p) }}</div>
             <div class="cinema-person-info">
               <strong>{{ personLabel(p) }}</strong>
               <div class="meta">
-                <template v-if="p.peerId === session.cinema.hostPeerId">房主</template>
-                <template v-else>{{ p.kind === 'WEB' ? '观众' : p.kind }}</template>
+                <template v-if="session.cinema.active && p.peerId === cinemaHostPeerId()">房主</template>
+                <template v-else-if="p.kind === 'SIP' || p.kind === 'INGEST'">{{ p.kind }}</template>
+                <template v-else>观众</template>
                 <template v-if="peerHasAudio(p.peerId)"> · 开麦</template>
                 <template v-else> · 未开麦</template>
                 <template v-if="p.peerId === session.activeSpeaker"> · 发言中</template>
@@ -297,10 +314,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import RemoteAudioBus from '../components/RemoteAudioBus.vue'
+import DocumentStage from '../components/DocumentStage.vue'
 import VideoTile from '../components/VideoTile.vue'
 import {
   can,
   canStartCinema,
+  cinemaHostPeerId,
   cinemaMemberTiles,
   cinemaStageTile,
   peerHasAudio,
@@ -326,6 +345,7 @@ import {
   sipCall,
   sipHangup,
   stageTile,
+  startCinemaDocument,
   startCinemaLocalFile,
   startCinemaStream,
   startIngest,
@@ -353,13 +373,17 @@ const playMode = ref('file')
 const pickedFile = ref(null)
 const pickedFileName = ref('')
 const fileInput = ref(null)
+const docFile = ref(null)
+const docFileName = ref('')
+const docInput = ref(null)
+const docBusy = computed(() => session.cinema.docStatus === '正在合成语音…')
 const remoteAudio = ref(null)
 const sipNumber = ref('')
 const sipFollow = ref('me')
 const copied = ref(false)
 const log = ref(null)
 
-const cinemaActive = computed(() => session.cinema.active || session.settings.layout === 'cinema')
+const cinemaActive = computed(() => !!session.cinema.active)
 const stage = computed(() => session.settings.layout === 'speaker' ? stageTile() : null)
 const cinemaStage = computed(() => cinemaActive.value ? cinemaStageTile() : null)
 const cinemaMembers = computed(() => cinemaActive.value ? cinemaMemberTiles() : [])
@@ -425,6 +449,19 @@ function onPickFile(e) {
   const file = e.target.files && e.target.files[0]
   pickedFile.value = file || null
   pickedFileName.value = file ? file.name : ''
+}
+
+function onPickDoc(e) {
+  const file = e.target.files && e.target.files[0]
+  docFile.value = file || null
+  docFileName.value = file ? file.name : ''
+}
+
+async function readDocument() {
+  if (!docFile.value) {
+    throw new Error('请先选择 Word 或 txt 文件')
+  }
+  await startCinemaDocument(docFile.value)
 }
 
 async function playLocalFile() {

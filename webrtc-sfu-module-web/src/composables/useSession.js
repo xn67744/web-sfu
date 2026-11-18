@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { readDocumentFile } from '../doc/readDocument.js'
 import { BackgroundBlurPipeline, VIRTUAL_BACKGROUNDS } from '../media/backgroundBlur.js'
 import { SfuClient } from '../sdk/sfu-client.js'
 
@@ -89,14 +90,20 @@ export const session = reactive({
   cinema: {
     active: false,
     hostPeerId: '',
-    /** @type {''|'file'|'stream'} */
+    /** @type {''|'file'|'stream'|'doc'} */
     playSource: '',
     movieUrl: '',
     movieName: '',
     ingestPeerId: '',
     moviePeerId: '',
     panelCollapsed: false,
-    camWasOn: false
+    camWasOn: false,
+    openedAt: 0,
+    docName: '',
+    docText: '',
+    docIndex: 0,
+    docLen: 0,
+    docStatus: ''
   }
 })
 
@@ -111,6 +118,12 @@ let previewStream = null
 let cinemaFileVideo = null
 let cinemaFileStream = null
 let cinemaFileObjectUrl = null
+/** 影院阅读文档：合成语音按字符进度高亮，并发布给其他人听 */
+let docToken = 0
+let docTimer = null
+let docAudioCtx = null
+let docSources = []
+let docSend = null
 let blurPipeline = null
 let statsTimer = null
 let errorTimer = null
@@ -659,6 +672,10 @@ export async function join() {
     session.recording = !!info.recording
     session.peers = (info.room && info.room.peers) || []
     session.joined = true
+    if (session.settings.layout === 'cinema') {
+      session.settings.layout = 'speaker'
+      persist()
+    }
     session.status = '已加入 ' + session.roomId
     session.statusKind = 'ok'
     previewStream = null
@@ -718,6 +735,7 @@ function teardownMedia() {
   session.blurBusy = false
   session.cinema.active = false
   session.cinema.hostPeerId = ''
+  session.cinema.openedAt = 0
   session.cinema.playSource = ''
   session.cinema.movieUrl = ''
   session.cinema.movieName = ''
@@ -725,6 +743,8 @@ function teardownMedia() {
   session.cinema.moviePeerId = ''
   session.cinema.panelCollapsed = false
   session.cinema.camWasOn = false
+  haltDocumentReading()
+  clearDocumentState()
   if (cinemaFileStream) {
     cinemaFileStream.getTracks().forEach(t => t.stop())
   }
@@ -1048,8 +1068,23 @@ function isCinemaPayload(data) {
   return !!(data && typeof data === 'object' && data.__cinema__)
 }
 
+/** 影院房主是房间里最早进来的成员，不是后点「影院」的那个人。 */
+export function cinemaHostPeerId() {
+  const people = session.peers.filter(p => p && p.kind !== 'INGEST' && p.kind !== 'SIP')
+  const ranked = people.filter(p => Number(p.joinedAt) > 0)
+  if (ranked.length) {
+    ranked.sort((a, b) => Number(a.joinedAt) - Number(b.joinedAt)
+      || String(a.peerId).localeCompare(String(b.peerId)))
+    return ranked[0].peerId
+  }
+  return session.cinema.hostPeerId || session.peerId || ''
+}
+
 export function isCinemaHost() {
-  return !!(session.cinema.active && session.cinema.hostPeerId && session.cinema.hostPeerId === session.peerId)
+  if (!session.cinema.active || !session.peerId) {
+    return false
+  }
+  return cinemaHostPeerId() === session.peerId
 }
 
 export function canStartCinema() {
@@ -1069,7 +1104,12 @@ async function broadcastCinemaState(action) {
     movieName: session.cinema.movieName || '',
     ingestPeerId: session.cinema.ingestPeerId || '',
     moviePeerId: session.cinema.moviePeerId || '',
-    active: session.cinema.active
+    active: session.cinema.active,
+    docName: session.cinema.playSource === 'doc' ? (session.cinema.docName || '') : '',
+    docText: session.cinema.playSource === 'doc' ? (session.cinema.docText || '') : '',
+    docIndex: session.cinema.docIndex || 0,
+    docLen: session.cinema.docLen || 0,
+    openedAt: session.cinema.openedAt || 0
   })
 }
 
@@ -1101,12 +1141,25 @@ async function restoreAudienceCamera() {
 async function applyCinemaEnter(hostPeerId, partial) {
   const p = partial || {}
   session.cinema.active = true
-  session.cinema.hostPeerId = hostPeerId || session.peerId
+  const knowJoinOrder = session.peers.some(peer =>
+    Number(peer.joinedAt) > 0 && peer.kind !== 'INGEST' && peer.kind !== 'SIP')
+  session.cinema.hostPeerId = knowJoinOrder ? cinemaHostPeerId() : (hostPeerId || session.peerId)
+  session.cinema.openedAt = Number(p.openedAt) || session.cinema.openedAt || 0
   session.cinema.playSource = p.playSource || ''
   session.cinema.movieUrl = p.movieUrl || ''
   session.cinema.movieName = p.movieName || ''
   session.cinema.ingestPeerId = p.ingestPeerId || ''
   session.cinema.moviePeerId = p.moviePeerId || ''
+  if ((p.playSource || '') === 'doc') {
+    session.cinema.docName = p.docName || p.movieName || '文档'
+    session.cinema.docText = p.docText || ''
+    session.cinema.docIndex = Number(p.docIndex) || 0
+    session.cinema.docLen = Number(p.docLen) || 0
+    session.cinema.docStatus = ''
+  }
+  else {
+    clearDocumentState()
+  }
   session.settings.layout = 'cinema'
   persist()
   await applyAudienceCameraPolicy()
@@ -1120,11 +1173,13 @@ async function applyCinemaExit(restoreCam) {
   }
   session.cinema.active = false
   session.cinema.hostPeerId = ''
+  session.cinema.openedAt = 0
   session.cinema.playSource = ''
   session.cinema.movieUrl = ''
   session.cinema.movieName = ''
   session.cinema.ingestPeerId = ''
   session.cinema.moviePeerId = ''
+  clearDocumentState()
   session.cinema.panelCollapsed = false
   if (session.settings.layout === 'cinema') {
     session.settings.layout = 'speaker'
@@ -1179,6 +1234,12 @@ async function handleCinemaMessage(from, data) {
       await applyCinemaExit(true)
       return
     }
+    const incomingAt = Number(data.openedAt) || 0
+    const mine = Number(session.cinema.openedAt) || 0
+    if (session.cinema.active && isCinemaHost() && mine && incomingAt > mine
+        && data.hostPeerId && data.hostPeerId !== session.peerId) {
+      return
+    }
     await applyCinemaEnter(data.hostPeerId || from, data)
     if (action === 'enter') {
       note('进入影院模式（房主：' + peerName(data.hostPeerId || from) + '）', true)
@@ -1192,6 +1253,16 @@ async function handleCinemaMessage(from, data) {
     session.cinema.ingestPeerId = data.ingestPeerId || ''
     session.cinema.moviePeerId = data.moviePeerId || data.hostPeerId || from
     session.cinema.hostPeerId = data.hostPeerId || session.cinema.hostPeerId || from
+    if ((data.playSource || '') === 'doc') {
+      session.cinema.docName = data.docName || data.movieName || '文档'
+      session.cinema.docText = data.docText || ''
+      session.cinema.docIndex = Number(data.docIndex) || 0
+      session.cinema.docLen = Number(data.docLen) || 0
+      session.cinema.docStatus = ''
+    }
+    else {
+      clearDocumentState()
+    }
     session.cinema.active = true
     session.settings.layout = 'cinema'
     pinCinemaStage()
@@ -1201,8 +1272,25 @@ async function handleCinemaMessage(from, data) {
         pinCinemaStage()
       }
     }, ms))
-    note('开始播放：' + (session.cinema.movieName || session.cinema.movieUrl || '影片'), true)
+    note((data.playSource === 'doc' ? '开始朗读：' : '开始播放：')
+      + (session.cinema.movieName || session.cinema.movieUrl || '影片'), true)
     await applyAudienceCameraPolicy()
+    return
+  }
+  if (action === 'docAt') {
+    const index = Number(data.docIndex) || 0
+    const len = Number(data.docLen) || 0
+    const due = Math.max(Date.now() + 220, docCursorDue + 30)
+    docCursorDue = due
+    setTimeout(() => {
+      if (session.cinema.playSource !== 'doc' || !session.cinema.active) {
+        return
+      }
+      if (index >= (session.cinema.docIndex || 0)) {
+        session.cinema.docIndex = index
+        session.cinema.docLen = len
+      }
+    }, Math.max(0, due - Date.now()))
     return
   }
   if (action === 'stop') {
@@ -1211,6 +1299,7 @@ async function handleCinemaMessage(from, data) {
     session.cinema.movieName = ''
     session.cinema.ingestPeerId = ''
     session.cinema.moviePeerId = ''
+    clearDocumentState()
     note('已停止播放', true)
     return
   }
@@ -1220,7 +1309,43 @@ async function handleCinemaMessage(from, data) {
   }
 }
 
+let docCursorDue = 0
+
+function haltDocumentReading() {
+  docToken++
+  docCursorDue = 0
+  if (docTimer) {
+    clearInterval(docTimer)
+  }
+  docTimer = null
+  docSend = null
+  for (const node of docSources) {
+    try {
+      node.stop()
+    }
+    catch (e) {
+      // already stopped
+    }
+  }
+  docSources = []
+  const ctx = docAudioCtx
+  docAudioCtx = null
+  if (ctx) {
+    ctx.close().catch(() => {})
+  }
+}
+
+function clearDocumentState() {
+  session.cinema.docName = ''
+  session.cinema.docText = ''
+  session.cinema.docIndex = 0
+  session.cinema.docLen = 0
+  session.cinema.docStatus = ''
+}
+
 async function stopCinemaPlaybackLocal() {
+  haltDocumentReading()
+  clearDocumentState()
   if (session.cinema.ingestPeerId) {
     try {
       await stopIngest(session.cinema.ingestPeerId)
@@ -1259,7 +1384,7 @@ async function stopCinemaPlaybackLocal() {
   removeTile('local-cinema')
 }
 
-/** 房主开启影院模式（成员画面默认关闭，语音保持）。 */
+/** 开启影院。房主是当前房间里最早进入的成员。 */
 export async function enterCinemaMode() {
   if (!session.joined) {
     return
@@ -1272,8 +1397,9 @@ export async function enterCinemaMode() {
   if (!canStartCinema()) {
     throw new Error('当前权限无法开启影院模式')
   }
-  await applyCinemaEnter(session.peerId, '', '')
-  note('你开启了影院模式', true)
+  const host = cinemaHostPeerId()
+  await applyCinemaEnter(host, { openedAt: Date.now() })
+  note(host === session.peerId ? '你是房主，可以在下方播放或朗读' : '已进入影院，房主是最早进入房间的人', true)
   await broadcastCinemaState('enter')
 }
 
@@ -1399,6 +1525,385 @@ export async function startCinemaStream(url) {
   return result
 }
 
+const DOC_CHAR_LIMIT = 20000
+const DOC_CHUNK = 320
+
+/**
+ * 房主阅读 Word / txt：合成语音推给其他人，屏幕文字跟读到的字一起变黄。
+ * @param {File} file
+ */
+export async function startCinemaDocument(file) {
+  if (!isCinemaHost()) {
+    throw new Error('只有房主可以阅读文档')
+  }
+  if (!file) {
+    throw new Error('请选择 Word 或 txt 文件')
+  }
+  if (!can('publish') && !can('admin')) {
+    throw new Error('当前权限无法发布朗读')
+  }
+  const ctx = new AudioContext()
+  try {
+    await ctx.resume()
+  }
+  catch (e) {
+    // resumed again before the first buffer plays
+  }
+  let raw = ''
+  try {
+    raw = normalizeDocText(await readDocumentFile(file))
+  }
+  catch (e) {
+    ctx.close().catch(() => {})
+    throw e
+  }
+  const truncated = raw.length > DOC_CHAR_LIMIT
+  const text = truncated ? raw.slice(0, DOC_CHAR_LIMIT) : raw
+  const parts = splitDocument(text)
+  if (!raw || !parts.length) {
+    ctx.close().catch(() => {})
+    throw new Error('文档是空的')
+  }
+
+  await stopCinemaPlaybackLocal()
+  const token = docToken
+  docAudioCtx = ctx
+  if (ctx.state === 'suspended') {
+    await ctx.resume().catch(() => {})
+  }
+  const speaker = session.settings.speakerId
+  if (speaker && ctx.setSinkId) {
+    await ctx.setSinkId(speaker).catch(() => {})
+  }
+
+  session.cinema.playSource = 'doc'
+  session.cinema.movieUrl = ''
+  session.cinema.movieName = file.name || '文档'
+  session.cinema.docName = file.name || '文档'
+  session.cinema.docText = text
+  session.cinema.docIndex = 0
+  session.cinema.docLen = 0
+  session.cinema.docStatus = '正在连接朗读…'
+  session.cinema.ingestPeerId = ''
+  session.cinema.moviePeerId = session.peerId
+  await broadcastCinemaState('play')
+
+  const dest = ctx.createMediaStreamDestination()
+  cinemaFileStream = dest.stream
+  const windows = []
+  const progress = { done: false }
+  try {
+    const published = await readDocumentStream(text, token, ctx, dest, windows, progress, truncated)
+    if (token !== docToken) {
+      return
+    }
+    if (!published) {
+      throw new Error('没有可朗读的内容')
+    }
+  }
+  catch (e) {
+    if (token !== docToken) {
+      return
+    }
+    await stopCinemaPlaybackLocal()
+    session.cinema.playSource = ''
+    session.cinema.movieName = ''
+    session.cinema.movieUrl = ''
+    session.cinema.moviePeerId = ''
+    broadcastCinemaState('stop').catch(() => {})
+    throw e
+  }
+}
+
+function normalizeDocText(raw) {
+  return String(raw || '').replace(/\u0000/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim()
+}
+
+function splitDocument(text) {
+  const parts = []
+  let i = 0
+  while (i < text.length) {
+    let end = Math.min(text.length, i + DOC_CHUNK)
+    if (end < text.length) {
+      const slice = text.slice(i, end)
+      let cut = -1
+      for (const br of ['。', '！', '？', '\n', '；', '!', '?', '.']) {
+        cut = Math.max(cut, slice.lastIndexOf(br))
+      }
+      if (cut >= 40) {
+        end = i + cut + 1
+      }
+    }
+    const piece = text.slice(i, end)
+    if (piece.trim()) {
+      parts.push({ start: i, text: piece })
+    }
+    i = end
+  }
+  return parts
+}
+
+async function readDocumentStream(text, token, ctx, dest, windows, progress, truncated) {
+  const res = await fetch('/api/reading/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text })
+  })
+  if (!res.ok || !res.body) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.message || '朗读合成失败')
+  }
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  let cursor = ctx.currentTime + 0.12
+  let published = false
+  const clauses = new Map()
+  const status = truncated ? '正在朗读（已截取前 2 万字）' : '正在朗读'
+  while (true) {
+    if (token !== docToken || !docAudioCtx) {
+      reader.cancel().catch(() => {})
+      return published
+    }
+    const got = await reader.read()
+    if (got.done) {
+      break
+    }
+    buf += decoder.decode(got.value, { stream: true })
+    let nl = buf.indexOf('\n')
+    while (nl >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      nl = buf.indexOf('\n')
+      if (!line) {
+        continue
+      }
+      const msg = JSON.parse(line)
+      if (msg.type === 'error') {
+        throw new Error(msg.message || '朗读合成失败')
+      }
+      if (msg.type === 'end') {
+        progress.done = true
+        continue
+      }
+      if (msg.type !== 'chunk' || !msg.pcmBase64) {
+        continue
+      }
+      const audioBuf = pcmToAudioBuffer(ctx, msg.pcmBase64, msg.sampleRate || 22050)
+      if (audioBuf.duration <= 0) {
+        continue
+      }
+      if (ctx.state === 'suspended') {
+        await ctx.resume()
+      }
+      const node = ctx.createBufferSource()
+      node.buffer = audioBuf
+      node.connect(dest)
+      node.connect(ctx.destination)
+      const startAt = Math.max(cursor, ctx.currentTime + 0.04)
+      node.start(startAt)
+      docSources.push(node)
+      const key = (msg.textStart || 0) + ':' + (msg.textEnd || 0)
+      let clause = clauses.get(key)
+      if (!clause) {
+        clause = {
+          startAt,
+          duration: 0,
+          textStart: msg.textStart || 0,
+          textEnd: msg.textEnd || 0,
+          marks: [],
+          assigned: 0,
+          closed: false
+        }
+        clauses.set(key, clause)
+        windows.push(clause)
+      }
+      const offset = Math.max(0, startAt - clause.startAt)
+      appendDocumentMarks(clause, text, offset, audioBuf.duration, !!msg.final)
+      clause.duration = Math.max(clause.duration, offset + audioBuf.duration)
+      if (msg.final) {
+        clause.closed = true
+      }
+      cursor = startAt + audioBuf.duration
+      if (!published) {
+        await session.client.publish(dest.stream, { source: 'cinema' })
+        if (token !== docToken) {
+          reader.cancel().catch(() => {})
+          return false
+        }
+        published = true
+        session.cinema.docStatus = status
+        startDocumentClock(token, windows, text.length, progress)
+        note('开始朗读：' + (session.cinema.docName || '文档'), true)
+      }
+    }
+  }
+  progress.done = true
+  return published
+}
+
+function pcmToAudioBuffer(ctx, b64, sampleRate) {
+  const raw = atob(b64)
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) {
+    bytes[i] = raw.charCodeAt(i)
+  }
+  const samples = Math.floor(bytes.length / 2)
+  const audioBuf = ctx.createBuffer(1, Math.max(1, samples), sampleRate)
+  if (!samples) {
+    return audioBuf
+  }
+  const channel = audioBuf.getChannelData(0)
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  for (let i = 0; i < samples; i++) {
+    channel[i] = view.getInt16(i * 2, true) / 32768
+  }
+  return audioBuf
+}
+
+function appendDocumentMarks(clause, text, offset, added, final) {
+  const piece = text.slice(clause.textStart, clause.textEnd)
+  const indexes = []
+  for (let i = 0; i < piece.length; i++) {
+    if (!/\s/.test(piece[i])) {
+      indexes.push(i)
+    }
+  }
+  const remaining = indexes.length - clause.assigned
+  if (remaining <= 0) {
+    return
+  }
+  let give = remaining
+  if (!final && remaining > 1) {
+    give = Math.max(1, Math.round(added * 4.5))
+    if (give >= remaining) {
+      give = remaining - 1
+    }
+  }
+  const startMs = Math.round(offset * 1000)
+  const step = give > 1 ? (added * 1000) / give : 0
+  for (let n = 0; n < give; n++) {
+    clause.marks.push({
+      pos: indexes[clause.assigned + n],
+      len: 1,
+      ms: Math.round(startMs + n * step)
+    })
+  }
+  clause.assigned += give
+}
+
+async function requestDocumentSpeech(text) {
+  const res = await fetch('/api/reading/speak', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text })
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(body.message || '朗读合成失败')
+  }
+  if (!body.wavBase64) {
+    throw new Error('朗读合成没有返回音频')
+  }
+  const raw = atob(body.wavBase64)
+  const bytes = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) {
+    bytes[i] = raw.charCodeAt(i)
+  }
+  return { wav: bytes.buffer, marks: Array.isArray(body.marks) ? body.marks : [] }
+}
+
+function startDocumentClock(token, windows, total, progress) {
+  let lastIndex = -1
+  let lastLen = -1
+  let lastSentIndex = -1
+  let lastSentLen = -1
+  if (docTimer) {
+    clearInterval(docTimer)
+  }
+  docTimer = setInterval(() => {
+    if (token !== docToken || !docAudioCtx) {
+      return
+    }
+    const now = docAudioCtx.currentTime
+    let index = 0
+    let len = 0
+    let finished = !!(progress && progress.done) && windows.length > 0
+    for (const w of windows) {
+      if (now + 0.03 < w.startAt) {
+        finished = false
+        break
+      }
+      if (now >= w.startAt + w.duration) {
+        if (!w.closed) {
+          finished = false
+          const last = w.marks.length ? w.marks[w.marks.length - 1] : null
+          index = w.textStart + (last ? last.pos : 0)
+          len = last ? (last.len || 1) : 1
+          break
+        }
+        index = w.textEnd
+        len = 0
+        continue
+      }
+      finished = false
+      const ms = (now - w.startAt) * 1000
+      let pos = 0
+      let span = 1
+      if (w.marks.length) {
+        for (const mark of w.marks) {
+          if (mark.ms <= ms + 40) {
+            pos = mark.pos || 0
+            span = mark.len || 1
+          }
+          else {
+            break
+          }
+        }
+      }
+      else {
+        const ratio = Math.min(1, ms / Math.max(1, w.duration * 1000))
+        pos = Math.floor(ratio * Math.max(1, w.textEnd - w.textStart))
+        span = 1
+      }
+      const room = Math.max(1, w.textEnd - w.textStart - pos)
+      index = w.textStart + pos
+      len = Math.max(1, Math.min(span, room))
+      break
+    }
+    if (finished) {
+      index = total
+      len = 0
+      session.cinema.docStatus = '朗读结束'
+    }
+    if (index !== lastIndex || len !== lastLen) {
+      lastIndex = index
+      lastLen = len
+      session.cinema.docIndex = index
+      session.cinema.docLen = len
+    }
+    if (session.client && !docSend && (index !== lastSentIndex || len !== lastSentLen)) {
+      const sendIndex = index
+      const sendLen = len
+      docSend = session.client.sendMessage({
+        __cinema__: true,
+        action: 'docAt',
+        docIndex: sendIndex,
+        docLen: sendLen
+      }).then(() => {
+        lastSentIndex = sendIndex
+        lastSentLen = sendLen
+      }).catch(() => {}).finally(() => {
+        docSend = null
+      })
+    }
+    if (finished && lastSentIndex === index && lastSentLen === len) {
+      clearInterval(docTimer)
+      docTimer = null
+    }
+  }, 80)
+}
+
 /** @deprecated 请用 startCinemaLocalFile / startCinemaStream */
 export async function startCinemaMovie(urlOrFile) {
   if (urlOrFile && typeof urlOrFile === 'object' && urlOrFile.name) {
@@ -1482,6 +1987,10 @@ export function cinemaMemberTiles() {
     if (t.local && t.streamId === 'local-cam') {
       return false
     }
+    if (session.cinema.playSource === 'doc' && tileLooksLikeCinema(t)
+      && !(t.stream && t.stream.getVideoTracks().some(v => v.readyState !== 'ended'))) {
+      return false
+    }
     return !!(t.stream && (
       t.stream.getAudioTracks().some(a => a.readyState !== 'ended')
       || t.stream.getVideoTracks().some(v => v.readyState !== 'ended')
@@ -1535,11 +2044,13 @@ export function remoteAudioSources() {
       continue
     }
     const original = !session.translation[tile.peerId]
+    const cinemaTile = (tile.streamId && String(tile.streamId).endsWith('-cinema'))
+      || tile.tracks.some(x => x.source && String(x.source).startsWith('cinema'))
     for (const track of tile.stream.getAudioTracks()) {
       if (track.readyState === 'ended') {
         continue
       }
-      track.enabled = original
+      track.enabled = cinemaTile || original
     }
   }
   for (const id of [...remoteAudioStreamByTrack.keys()]) {

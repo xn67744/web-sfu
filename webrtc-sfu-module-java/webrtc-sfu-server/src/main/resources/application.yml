@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: mti-webrtc-sfu
+  mvc:
+    async:
+      request-timeout: 1800000
   threads:
     virtual:
       enabled: false

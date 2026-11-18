@@ -190,8 +190,53 @@ label input, label select { color: var(--text); }
   color: var(--muted);
 }
 .cinema-empty .hint { font-size: 12px; margin: 0; }
+.doc-stage {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  background: #0b1016;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.doc-stage-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.doc-stage-bar strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.doc-stage-body {
+  flex: 1;
+  overflow: auto;
+  padding: 28px 36px 48px;
+  font-size: 26px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.doc-read { color: #f0c14a; }
+.doc-now {
+  background: #f5d76a;
+  color: #1c1402;
+  border-radius: 3px;
+}
+.doc-rest { color: #d5dde6; }
+.doc-stage audio {
+  width: 1px;
+  height: 1px;
+  opacity: 0.02;
+}
 .cinema-empty p { margin: 0; }
 .cinema-host-bar {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;

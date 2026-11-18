@@ -232,6 +232,7 @@ public final class Peer {
 		m.put("peerId", id);
 		m.put("name", name);
 		m.put("kind", kind.name());
+		m.put("joinedAt", joinedAt);
 		m.put("metadata", metadata);
 		m.put("tracks", publishedTracks().stream().map(TrackForwarder::describe).toList());
 		return m;

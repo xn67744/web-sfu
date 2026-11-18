@@ -19,6 +19,32 @@ $files = @(
   @{ repo = "facebook/mms-tts-eng"; dir = "mms-tts-eng"; file = "model.safetensors" }
 )
 
+# facebook/mms-tts-cmn is gated. This public Mandarin VITS is the Chinese voice.
+# hf-mirror sends it back to huggingface.co, and curl's TLS handshake fails there.
+$vits = Join-Path $root "vits-cmn"
+New-Item -ItemType Directory -Force -Path $vits | Out-Null
+python -c @"
+import urllib.request
+from pathlib import Path
+dest = Path(r'$vits')
+base = 'https://huggingface.co/BricksDisplay/vits-cmn/resolve/main/'
+names = ['config.json','tokenizer_config.json','special_tokens_map.json','vocab.json','added_tokens.json','tokenizer.json','model.safetensors']
+for name in names:
+    out = dest / name
+    print('GET vits-cmn/' + name, flush=True)
+    req = urllib.request.Request(base + name, headers={'User-Agent': 'Mozilla/5.0'})
+    with urllib.request.urlopen(req, timeout=180) as r, open(out, 'wb') as f:
+        while True:
+            chunk = r.read(1024 * 1024)
+            if not chunk:
+                break
+            f.write(chunk)
+    print('OK', out.stat().st_size, name, flush=True)
+"@
+if ((Get-Item (Join-Path $vits "model.safetensors")).Length -lt 150000000) {
+  throw "vits-cmn download is incomplete"
+}
+
 foreach ($item in $files) {
   $destDir = Join-Path $root $item.dir
   New-Item -ItemType Directory -Force -Path $destDir | Out-Null
