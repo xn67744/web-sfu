@@ -4,12 +4,16 @@ import com.mti.webrtc.sfu.rtc.MediaKind;
 import com.mti.webrtc.sfu.rtc.WebRtcEngine;
 import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
+import dev.onvoid.webrtc.media.audio.AudioTrack;
+import dev.onvoid.webrtc.media.audio.AudioTrackSink;
+import dev.onvoid.webrtc.media.audio.CustomAudioSource;
 import dev.onvoid.webrtc.media.video.CustomVideoSource;
 import dev.onvoid.webrtc.media.video.VideoFrame;
 import dev.onvoid.webrtc.media.video.VideoTrack;
 import dev.onvoid.webrtc.media.video.VideoTrackSink;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +67,9 @@ public final class TrackForwarder implements RTCEncodedFrameTransformer {
 	private CustomVideoSource relaySource;
 	private VideoTrack relayTrack;
 	private VideoTrackSink relaySink;
+	private CustomAudioSource relayAudioSource;
+	private AudioTrack relayAudioTrack;
+	private AudioTrackSink relayAudioSink;
 	private int relayUsers;
 
 	public TrackForwarder(String trackId, String peerId, MediaKind kind, String source, RTCRtpTransceiver transceiver,
@@ -91,11 +98,16 @@ public final class TrackForwarder implements RTCEncodedFrameTransformer {
 			return;
 		}
 		for (RTCRtpCodecParameters c : params.codecs) {
-			if (!WebRtcEngine.isAuxiliaryCodec(c.codecName)) {
-				codec = c.codecName;
-				fmtp = c.parameters == null ? Map.of() : Map.copyOf(c.parameters);
-				return;
+			if (c.codecName == null || WebRtcEngine.isAuxiliaryCodec(c.codecName)) {
+				continue;
 			}
+			String lower = c.codecName.toLowerCase();
+			if (lower.equals("telephone-event") || lower.equals("cn")) {
+				continue;
+			}
+			codec = c.codecName;
+			fmtp = c.parameters == null ? Map.of() : Map.copyOf(c.parameters);
+			return;
 		}
 	}
 
@@ -131,6 +143,7 @@ public final class TrackForwarder implements RTCEncodedFrameTransformer {
 			}
 		}
 		else if (frame instanceof RTCEncodedAudioFrame af) {
+			updateCodecFromMime(frame.getMimeType());
 			int level = af.getAudioLevel();
 			if (level >= 0 && level <= 127) {
 				audioLevel = level;
@@ -218,14 +231,18 @@ public final class TrackForwarder implements RTCEncodedFrameTransformer {
 	}
 
 	/**
-	 * The track transcoding slots send, released again with {@link #releaseTranscodeTrack}. Video is relayed through
-	 * a local source that restamps the decoded frames: encoders fed directly with a remote track see the sender's
-	 * NTP estimate as capture time, and OpenH264's rate control then skips most frames.
+	 * The track transcoding slots send, released again with {@link #releaseTranscodeTrack}. Remote tracks are not
+	 * handed to the encoder directly. Video is restamped, because a remote capture time makes OpenH264 skip frames.
+	 * Audio is copied into a local source: a remote track attached to another peer connection does not drive that
+	 * connection's encoder, so a SIP leg negotiated as PCMU stays silent.
 	 * <p>
 	 * The relay sink takes no lock: the track's broadcaster holds its own lock while delivering a frame and while
 	 * removing a sink, so once {@code removeSink} returns the sink is never called again.
 	 */
 	public MediaStreamTrack acquireTranscodeTrack() {
+		if (kind == MediaKind.AUDIO && track instanceof AudioTrack remote) {
+			return acquireAudioRelay(remote);
+		}
 		if (kind != MediaKind.VIDEO || !(track instanceof VideoTrack remote)) {
 			return track;
 		}
@@ -249,11 +266,29 @@ public final class TrackForwarder implements RTCEncodedFrameTransformer {
 		}
 	}
 
+	private MediaStreamTrack acquireAudioRelay(AudioTrack remote) {
+		synchronized (relayLock) {
+			if (closed) {
+				return null;
+			}
+			if (relayAudioTrack == null) {
+				CustomAudioSource src = new CustomAudioSource();
+				relayAudioSource = src;
+				relayAudioTrack = factory.createAudioTrack(trackId + "-relay", src);
+				relayAudioSink = (data, bits, rate, channels, frames) -> {
+					if (!muted && data != null && data.length > 0 && frames > 0) {
+						src.pushAudio(Arrays.copyOf(data, data.length), bits, rate, channels, frames);
+					}
+				};
+				remote.addSink(relayAudioSink);
+			}
+			relayUsers++;
+			return relayAudioTrack;
+		}
+	}
+
 	/** Called after the slot removed the transcode track from its sender. */
 	public void releaseTranscodeTrack() {
-		if (kind != MediaKind.VIDEO) {
-			return;
-		}
 		synchronized (relayLock) {
 			if (relayUsers > 0 && --relayUsers == 0) {
 				stopRelay();
@@ -271,8 +306,18 @@ public final class TrackForwarder implements RTCEncodedFrameTransformer {
 				// The publisher connection already released its track.
 			}
 		}
+		if (relayAudioSink != null && track instanceof AudioTrack remote) {
+			try {
+				remote.removeSink(relayAudioSink);
+			}
+			catch (Throwable ignored) {
+				// The publisher connection already released its track.
+			}
+		}
 		relaySink = null;
 		relaySource = null;
+		relayAudioSink = null;
+		relayAudioSource = null;
 	}
 
 	private void disposeRelayTrack() {
@@ -284,6 +329,15 @@ public final class TrackForwarder implements RTCEncodedFrameTransformer {
 				// Still referenced by a sender; it is freed with that connection.
 			}
 			relayTrack = null;
+		}
+		if (relayAudioTrack != null) {
+			try {
+				relayAudioTrack.dispose();
+			}
+			catch (Throwable ignored) {
+				// Still referenced by a sender; it is freed with that connection.
+			}
+			relayAudioTrack = null;
 		}
 	}
 
@@ -353,6 +407,13 @@ public final class TrackForwarder implements RTCEncodedFrameTransformer {
 
 	public String codec() {
 		return codec;
+	}
+
+	/** The codec this track actually carries, when the receiver parameter list is not the answer's choice. */
+	public void setCodec(String codec) {
+		if (codec != null && !codec.isBlank()) {
+			this.codec = codec;
+		}
 	}
 
 	public Map<String, String> fmtp() {

@@ -71,7 +71,10 @@ function bind() {
   }
   const stream = props.tile.stream
   const original = hearOriginal.value
-  // 原声走这个画面。选了译文后这里只留视频，译文由单独的音频元素播放。
+  const audioOnly = !!(stream
+    && stream.getAudioTracks().some(t => t.readyState !== 'ended')
+    && !stream.getVideoTracks().some(t => t.readyState !== 'ended'))
+  // 有画面时原声走这个 video。纯音频（SIP）由 RemoteAudioBus 播放，避免 video 把没画面的流静音。
   let attached = stream || null
   if (stream && !original) {
     attached = props.tile.local
@@ -80,7 +83,7 @@ function bind() {
   }
   node.srcObject = null
   node.srcObject = attached
-  node.muted = !original
+  node.muted = !original || audioOnly
   node.volume = original ? 1 : 0
   const play = node.play()
   if (play && typeof play.catch === 'function') {

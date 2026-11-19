@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
 	android:layout_width="match_parent"
 	android:layout_height="match_parent"
 	android:fillViewport="true">
@@ -8,148 +9,111 @@
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
 		android:orientation="vertical"
-		android:padding="16dp">
+		android:padding="24dp">
 
-		<com.google.android.material.textfield.TextInputLayout
+		<TextView
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:hint="SFU WebSocket URL">
-			<com.google.android.material.textfield.TextInputEditText
-				android:id="@+id/inputUrl"
+			android:layout_marginTop="28dp"
+			android:text="会议"
+			android:textColor="#FFFFFF"
+			android:textSize="32sp"
+			android:textStyle="bold" />
+
+		<TextView
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="6dp"
+			android:layout_marginBottom="24dp"
+			android:text="填写服务器和身份，进入房间后看整屏画面"
+			android:textColor="#9AABBC"
+			android:textSize="14sp" />
+
+		<com.google.android.material.card.MaterialCardView
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			app:cardBackgroundColor="#171D25"
+			app:cardCornerRadius="16dp"
+			app:cardElevation="0dp">
+
+			<LinearLayout
 				android:layout_width="match_parent"
 				android:layout_height="wrap_content"
-				android:inputType="textUri"
-				android:text="@string/hint_ws" />
-		</com.google.android.material.textfield.TextInputLayout>
+				android:orientation="vertical"
+				android:padding="16dp">
 
-		<LinearLayout
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:orientation="horizontal">
-			<com.google.android.material.textfield.TextInputLayout
-				android:layout_width="0dp"
-				android:layout_height="wrap_content"
-				android:layout_weight="1"
-				android:hint="Room">
-				<com.google.android.material.textfield.TextInputEditText
-					android:id="@+id/inputRoom"
+				<com.google.android.material.textfield.TextInputLayout
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:text="@string/hint_room" />
-			</com.google.android.material.textfield.TextInputLayout>
-			<com.google.android.material.textfield.TextInputLayout
-				android:layout_width="0dp"
-				android:layout_height="wrap_content"
-				android:layout_weight="1"
-				android:layout_marginStart="8dp"
-				android:hint="Name">
-				<com.google.android.material.textfield.TextInputEditText
-					android:id="@+id/inputName"
+					android:hint="服务器地址"
+					app:hintTextColor="#9AABBC">
+					<com.google.android.material.textfield.TextInputEditText
+						android:id="@+id/inputUrl"
+						android:layout_width="match_parent"
+						android:layout_height="wrap_content"
+						android:inputType="textUri"
+						android:text="@string/hint_ws"
+						android:textColor="#FFFFFF" />
+				</com.google.android.material.textfield.TextInputLayout>
+
+				<com.google.android.material.textfield.TextInputLayout
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:text="@string/hint_name" />
-			</com.google.android.material.textfield.TextInputLayout>
-		</LinearLayout>
+					android:layout_marginTop="8dp"
+					android:hint="房间号">
+					<com.google.android.material.textfield.TextInputEditText
+						android:id="@+id/inputRoom"
+						android:layout_width="match_parent"
+						android:layout_height="wrap_content"
+						android:inputType="text"
+						android:text="@string/hint_room"
+						android:textColor="#FFFFFF" />
+				</com.google.android.material.textfield.TextInputLayout>
 
-		<LinearLayout
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:orientation="horizontal"
-			android:layout_marginTop="8dp">
-			<com.google.android.material.button.MaterialButton
-				android:id="@+id/btnJoin"
-				android:layout_width="0dp"
-				android:layout_height="wrap_content"
-				android:layout_weight="1"
-				android:text="@string/join" />
-			<com.google.android.material.button.MaterialButton
-				android:id="@+id/btnLeave"
-				style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-				android:layout_width="0dp"
-				android:layout_height="wrap_content"
-				android:layout_weight="1"
-				android:layout_marginStart="8dp"
-				android:text="@string/leave" />
-		</LinearLayout>
+				<com.google.android.material.textfield.TextInputLayout
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="8dp"
+					android:hint="显示名称">
+					<com.google.android.material.textfield.TextInputEditText
+						android:id="@+id/inputName"
+						android:layout_width="match_parent"
+						android:layout_height="wrap_content"
+						android:inputType="textPersonName"
+						android:text="@string/hint_name"
+						android:textColor="#FFFFFF" />
+				</com.google.android.material.textfield.TextInputLayout>
+
+				<com.google.android.material.textfield.TextInputLayout
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="8dp"
+					android:hint="SIP 号码（可选）">
+					<com.google.android.material.textfield.TextInputEditText
+						android:id="@+id/inputSip"
+						android:layout_width="match_parent"
+						android:layout_height="wrap_content"
+						android:inputType="text"
+						android:text="@string/hint_sip"
+						android:textColor="#FFFFFF" />
+				</com.google.android.material.textfield.TextInputLayout>
+			</LinearLayout>
+		</com.google.android.material.card.MaterialCardView>
 
 		<com.google.android.material.button.MaterialButton
-			android:id="@+id/btnPublish"
+			android:id="@+id/btnJoin"
 			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:text="@string/publish" />
-
-		<TextView
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:layout_marginTop="12dp"
-			android:text="Local / Remote preview"
-			android:textStyle="bold" />
-
-		<LinearLayout
-			android:layout_width="match_parent"
-			android:layout_height="200dp"
-			android:orientation="horizontal">
-			<org.webrtc.SurfaceViewRenderer
-				android:id="@+id/localRenderer"
-				android:layout_width="0dp"
-				android:layout_height="match_parent"
-				android:layout_weight="1"
-				android:background="#222" />
-			<org.webrtc.SurfaceViewRenderer
-				android:id="@+id/remoteRenderer"
-				android:layout_width="0dp"
-				android:layout_height="match_parent"
-				android:layout_weight="1"
-				android:layout_marginStart="8dp"
-				android:background="#111" />
-		</LinearLayout>
-
-		<TextView
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:layout_marginTop="16dp"
-			android:text="Softphone (via SFU SipBridge)"
-			android:textStyle="bold" />
-
-		<com.google.android.material.textfield.TextInputLayout
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:hint="SIP number / URI">
-			<com.google.android.material.textfield.TextInputEditText
-				android:id="@+id/inputSip"
-				android:layout_width="match_parent"
-				android:layout_height="wrap_content"
-				android:inputType="phone"
-				android:text="@string/hint_sip" />
-		</com.google.android.material.textfield.TextInputLayout>
-
-		<LinearLayout
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:orientation="horizontal">
-			<com.google.android.material.button.MaterialButton
-				android:id="@+id/btnSipCall"
-				android:layout_width="0dp"
-				android:layout_height="wrap_content"
-				android:layout_weight="1"
-				android:text="@string/sip_call" />
-			<com.google.android.material.button.MaterialButton
-				android:id="@+id/btnSipHangup"
-				style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-				android:layout_width="0dp"
-				android:layout_height="wrap_content"
-				android:layout_weight="1"
-				android:layout_marginStart="8dp"
-				android:text="@string/sip_hangup" />
-		</LinearLayout>
+			android:layout_height="56dp"
+			android:layout_marginTop="20dp"
+			android:text="加入房间"
+			android:textSize="16sp" />
 
 		<TextView
 			android:id="@+id/txtStatus"
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
 			android:layout_marginTop="12dp"
-			android:minHeight="80dp"
-			android:text="@string/status_idle"
-			android:textIsSelectable="true" />
+			android:textColor="#9AABBC"
+			android:textSize="13sp" />
 	</LinearLayout>
 </ScrollView>

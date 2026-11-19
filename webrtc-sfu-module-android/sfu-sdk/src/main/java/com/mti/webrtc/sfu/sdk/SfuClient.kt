@@ -4,6 +4,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import okhttp3.OkHttpClient
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -35,7 +39,7 @@ class SfuClient(private val options: SfuOptions) {
 
 	interface Listener {
 		fun onJoined(info: JSONObject) {}
-		fun onDisconnected() {}
+		fun onDisconnected(reason: String?) {}
 		fun onReconnected() {}
 		fun onKicked(data: JSONObject) {}
 		fun onTrack(info: RemoteTrackInfo) {}
@@ -60,9 +64,7 @@ class SfuClient(private val options: SfuOptions) {
 
 	private val main = Handler(Looper.getMainLooper())
 	private val listeners = CopyOnWriteArrayList<Listener>()
-	private val http = OkHttpClient.Builder()
-		.pingInterval(20, TimeUnit.SECONDS)
-		.build()
+	private val http = signalingClient()
 
 	private var ws: WebSocket? = null
 	private var seq = AtomicInteger(0)
@@ -149,7 +151,18 @@ class SfuClient(private val options: SfuOptions) {
 		if (!socket.send(msg.toString())) {
 			pending.remove(id)
 			main.removeCallbacks(timer)
-			onDone(Result.failure(SfuError("DISCONNECTED", "send failed")))
+			main.post { onDone(Result.failure(SfuError("DISCONNECTED", "send failed"))) }
+		}
+	}
+
+	/** SDP observer callbacks run on the WebRTC signaling thread. A pending Java exception there aborts the process. */
+	private fun finish(onDone: (Result<Unit>) -> Unit, result: Result<Unit>) {
+		main.post {
+			try {
+				onDone(result)
+			} catch (t: Throwable) {
+				Log.e(TAG, "callback failed", t)
+			}
 		}
 	}
 
@@ -221,28 +234,29 @@ class SfuClient(private val options: SfuOptions) {
 
 			override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
 				Log.w(TAG, "websocket failure", t)
+				val reason = t.message ?: "WebSocket failed"
 				main.post {
 					if (ws === webSocket) {
-						onSocketClosed()
-						onDone(Result.failure(SfuError("NETWORK", t.message ?: "WebSocket failed")))
+						onSocketClosed(reason)
+						onDone(Result.failure(SfuError("NETWORK", reason)))
 					}
 				}
 			}
 
 			override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
 				if (ws === webSocket) {
-					main.post { onSocketClosed() }
+					main.post { onSocketClosed(reason.ifBlank { null }) }
 				}
 			}
 		})
 	}
 
-	private fun onSocketClosed() {
+	private fun onSocketClosed(reason: String? = null) {
 		stopKeepAlive()
-		pending.values.forEach { it.reject(SfuError("DISCONNECTED", "signaling connection closed")) }
+		pending.values.forEach { it.reject(SfuError("DISCONNECTED", reason ?: "signaling connection closed")) }
 		pending.clear()
 		if (closed) return
-		emit { it.onDisconnected() }
+		emit { it.onDisconnected(reason) }
 		if (options.reconnect) {
 			main.postDelayed({ reconnect() }, reconnectDelayMs)
 		}
@@ -362,7 +376,7 @@ class SfuClient(private val options: SfuOptions) {
 	private fun negotiatePublisher(iceRestart: Boolean, onDone: (Result<Unit>) -> Unit) {
 		val pc = pub
 		if (pc == null) {
-			onDone(Result.success(Unit))
+			finish(onDone, Result.success(Unit))
 			return
 		}
 		val constraints = MediaConstraints().apply {
@@ -372,35 +386,40 @@ class SfuClient(private val options: SfuOptions) {
 			override fun onCreateSuccess(desc: SessionDescription) {
 				pc.setLocalDescription(object : SdpObserverAdapter() {
 					override fun onSetSuccess() {
-						val tracks = JSONObject()
-						for (t in pc.transceivers) {
-							val track = t.sender.track() ?: continue
-							val p = published[track] ?: continue
-							val mid = t.mid ?: continue
-							tracks.put(mid, p.source)
-						}
-						val body = JSONObject().put("sdp", pc.localDescription?.description).put("tracks", tracks)
-						request("publish", body) { result ->
-							result.onSuccess { data ->
-								val sdp = data?.optString("sdp")
-								if (sdp.isNullOrEmpty() || pc !== pub) {
-									onDone(Result.success(Unit))
-									return@onSuccess
-								}
-								pc.setRemoteDescription(object : SdpObserverAdapter() {
-									override fun onSetSuccess() = onDone(Result.success(Unit))
-									override fun onSetFailure(error: String) =
-										onDone(Result.failure(SfuError("SDP", error)))
-								}, SessionDescription(SessionDescription.Type.ANSWER, sdp))
-							}.onFailure { onDone(Result.failure(it)) }
+						try {
+							val tracks = JSONObject()
+							for (t in pc.transceivers) {
+								val track = t.sender.track() ?: continue
+								val p = published[track] ?: continue
+								val mid = t.mid ?: continue
+								tracks.put(mid, p.source)
+							}
+							val body = JSONObject().put("sdp", pc.localDescription?.description).put("tracks", tracks)
+							request("publish", body) { result ->
+								result.onSuccess { data ->
+									val sdp = data?.optString("sdp")
+									if (sdp.isNullOrEmpty() || pc !== pub) {
+										finish(onDone, Result.success(Unit))
+										return@onSuccess
+									}
+									pc.setRemoteDescription(object : SdpObserverAdapter() {
+										override fun onSetSuccess() = finish(onDone, Result.success(Unit))
+										override fun onSetFailure(error: String) =
+											finish(onDone, Result.failure(SfuError("SDP", error)))
+									}, SessionDescription(SessionDescription.Type.ANSWER, sdp))
+								}.onFailure { finish(onDone, Result.failure(it)) }
+							}
+						} catch (t: Throwable) {
+							Log.e(TAG, "publisher negotiation failed", t)
+							finish(onDone, Result.failure(t))
 						}
 					}
 					override fun onSetFailure(error: String) =
-						onDone(Result.failure(SfuError("SDP", error)))
+						finish(onDone, Result.failure(SfuError("SDP", error)))
 				}, desc)
 			}
 			override fun onCreateFailure(error: String) =
-				onDone(Result.failure(SfuError("SDP", error)))
+				finish(onDone, Result.failure(SfuError("SDP", error)))
 		}, constraints)
 	}
 
@@ -419,8 +438,12 @@ class SfuClient(private val options: SfuOptions) {
 						override fun onCreateSuccess(desc: SessionDescription) {
 							pc.setLocalDescription(object : SdpObserverAdapter() {
 								override fun onSetSuccess() {
-									request("answer", JSONObject().put("sdp", pc.localDescription?.description)) { }
-									syncRemoteTracks(data.optJSONArray("tracks"))
+									try {
+										request("answer", JSONObject().put("sdp", pc.localDescription?.description)) { }
+										syncRemoteTracks(data.optJSONArray("tracks"))
+									} catch (t: Throwable) {
+										Log.e(TAG, "subscriber answer failed", t)
+									}
 								}
 								override fun onSetFailure(error: String) {
 									Log.e(TAG, "subscriber setLocal failed: $error")
@@ -554,6 +577,26 @@ class SfuClient(private val options: SfuOptions) {
 	private fun stopKeepAlive() {
 		keepAlive?.let { main.removeCallbacks(it) }
 		keepAlive = null
+	}
+
+	/**
+	 * The LAN nginx certificate is self-signed and issued for a name, while phones connect by IP.
+	 * Browsers show a warning the user can accept; OkHttp has no such prompt and drops the socket.
+	 * Media still uses the platform WebRTC stack. This only applies to the signaling WebSocket.
+	 */
+	private fun signalingClient(): OkHttpClient {
+		val trust = object : X509TrustManager {
+			override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+			override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+			override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+		}
+		val context = SSLContext.getInstance("TLS")
+		context.init(null, arrayOf(trust), SecureRandom())
+		return OkHttpClient.Builder()
+			.sslSocketFactory(context.socketFactory, trust)
+			.hostnameVerifier { _, _ -> true }
+			.pingInterval(20, TimeUnit.SECONDS)
+			.build()
 	}
 
 	private fun emit(block: (Listener) -> Unit) {

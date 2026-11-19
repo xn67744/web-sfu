@@ -41,6 +41,11 @@ public final class SendSlot {
 	private final RTCRtpSender sender;
 	private final MediaKind kind;
 	private final Owner owner;
+	/**
+	 * The owner attached a track before the offer and feeds it. The answer picks the codec; this slot must not
+	 * replace that track or inject the publisher's original payload.
+	 */
+	private final boolean holdTrack;
 	private final Object lock = new Object();
 
 	private RTCEncodedVideoFrameInjector videoInjector;
@@ -75,11 +80,18 @@ public final class SendSlot {
 	private final LongAdder skippedFrames = new LongAdder();
 
 	public SendSlot(RTCRtpTransceiver transceiver, MediaKind kind, Owner owner) {
+		this(transceiver, kind, owner, false);
+	}
+
+	public SendSlot(RTCRtpTransceiver transceiver, MediaKind kind, Owner owner, boolean holdTrack) {
 		this.transceiver = transceiver;
 		this.sender = transceiver.getSender();
 		this.kind = kind;
 		this.owner = owner;
-		createInjector();
+		this.holdTrack = holdTrack;
+		if (!holdTrack) {
+			createInjector();
+		}
 	}
 
 	private void createInjector() {
@@ -109,7 +121,7 @@ public final class SendSlot {
 
 	void onVideoFrame(TrackForwarder src, ByteBuffer data, long rtpTimestamp, boolean key, int width, int height,
 			int temporalIndex) {
-		if (!ready || paused || mode != Mode.FORWARD || src != source) {
+		if (holdTrack || !ready || paused || mode != Mode.FORWARD || src != source) {
 			return;
 		}
 		if (!src.codecMatches(negotiatedCodec)) {
@@ -139,7 +151,7 @@ public final class SendSlot {
 	}
 
 	void onAudioFrame(TrackForwarder src, ByteBuffer data, long rtpTimestamp, Integer audioLevel) {
-		if (!ready || paused || mode != Mode.FORWARD || src != source || payloadType < 0) {
+		if (holdTrack || !ready || paused || mode != Mode.FORWARD || src != source || payloadType < 0) {
 			return;
 		}
 		if (!src.codecMatches(negotiatedCodec)) {
@@ -167,7 +179,7 @@ public final class SendSlot {
 
 	/** Binds the slot to a new source. It becomes active after the next negotiation ({@link #onNegotiated}). */
 	public void attach(TrackForwarder forwarder, QualityRequest quality) {
-		if (mode == Mode.TRANSCODE) {
+		if (mode == Mode.TRANSCODE && !holdTrack) {
 			switchToForward();
 		}
 		this.source = forwarder;
@@ -194,7 +206,7 @@ public final class SendSlot {
 		if (s != null) {
 			s.removeSlot(this);
 		}
-		if (mode == Mode.TRANSCODE) {
+		if (mode == Mode.TRANSCODE && !holdTrack) {
 			switchToForward();
 		}
 		source = null;
@@ -203,21 +215,30 @@ public final class SendSlot {
 
 	/** Reads what the subscriber accepted and picks forwarding or transcoding accordingly. */
 	public void onNegotiated() {
-		TrackForwarder s = source;
-		if (s == null || closed) {
-			return;
-		}
-		RTCRtpSendParameters params = sender.getParameters();
+		String previous = negotiatedCodec;
 		negotiatedCodec = null;
 		payloadType = -1;
+		RTCRtpSendParameters params = sender.getParameters();
 		if (params != null && params.codecs != null) {
 			for (RTCRtpCodecParameters c : params.codecs) {
-				if (!WebRtcEngine.isAuxiliaryCodec(c.codecName)) {
+				if (isMediaCodec(c.codecName)) {
 					negotiatedCodec = c.codecName;
 					payloadType = c.payloadType;
 					break;
 				}
 			}
+		}
+		if (holdTrack) {
+			if (!closed && (previous == null || !previous.equalsIgnoreCase(negotiatedCodec == null ? "" : negotiatedCodec))) {
+				LOG.info("Slot {} negotiated {} payload {}, attached track kept", mid(), negotiatedCodec, payloadType);
+			}
+			activateEncoding();
+			ready = source != null && !closed;
+			return;
+		}
+		TrackForwarder s = source;
+		if (s == null || closed) {
+			return;
 		}
 		mismatchReported = false;
 		reevaluate();
@@ -227,8 +248,20 @@ public final class SendSlot {
 		}
 	}
 
+	/** Telephone-event and comfort noise ride along; they are not the codec the sender encodes. */
+	private static boolean isMediaCodec(String name) {
+		if (name == null || WebRtcEngine.isAuxiliaryCodec(name)) {
+			return false;
+		}
+		String n = name.toLowerCase();
+		return !n.equals("telephone-event") && !n.equals("cn");
+	}
+
 	/** Chooses the mode from codec compatibility, the quality request and congestion state. */
 	public void reevaluate() {
+		if (holdTrack) {
+			return;
+		}
 		TrackForwarder s = source;
 		if (s == null || closed) {
 			return;
@@ -279,6 +312,20 @@ public final class SendSlot {
 
 	public void setMaxTemporalLayer(int layer) {
 		this.maxTemporalLayer = layer;
+	}
+
+	private void activateEncoding() {
+		RTCRtpSendParameters params = sender.getParameters();
+		if (params == null || params.encodings == null || params.encodings.isEmpty()) {
+			return;
+		}
+		params.encodings.get(0).active = true;
+		try {
+			sender.setParameters(params);
+		}
+		catch (Throwable t) {
+			LOG.warn("Slot {} setParameters failed: {}", mid(), t.toString());
+		}
 	}
 
 	private void switchToTranscode() {
@@ -448,6 +495,10 @@ public final class SendSlot {
 		return mode;
 	}
 
+	public boolean holdsTrack() {
+		return holdTrack;
+	}
+
 	public boolean isReady() {
 		return ready;
 	}
@@ -496,6 +547,9 @@ public final class SendSlot {
 		m.put("trackId", s == null ? null : s.trackId());
 		m.put("mode", mode.name());
 		m.put("codec", negotiatedCodec);
+		if (holdTrack) {
+			m.put("holdTrack", true);
+		}
 		m.put("paused", paused);
 		m.put("congestionTranscode", congestionTranscode);
 		if (adaptiveBitrateBps != null) {

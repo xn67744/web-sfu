@@ -110,13 +110,15 @@ sfu:
     chunk-ms: 400
 
   sip:
-    enabled: false
-    local-ip: ""
+    enabled: true
+    local-ip: "192.168.0.118"
     # local-port: 5061
-    domain: ""          # registrar "host:port", empty = registrar-less
-    username: ""
-    password: ""
+    domain: "192.168.0.152"          # registrar "host:port", empty = registrar-less
+    username: "8001"
+    password: "1234"
     log-dir: logs/
     video: false
     answer-timeout: 45s
     incoming-room: ""   # room for incoming calls; empty = decline
+    ice:
+      announced-ip: 192.168.0.118

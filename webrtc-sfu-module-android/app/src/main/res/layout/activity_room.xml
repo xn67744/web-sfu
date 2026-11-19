@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:background="#000000">
+
+	<com.mti.webrtc.sfu.app.VideoTextureView
+		android:id="@+id/stage"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent" />
+
+	<ScrollView
+		android:id="@+id/docScroll"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:background="#111418"
+		android:fillViewport="true"
+		android:visibility="gone">
+		<TextView
+			android:id="@+id/docText"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:padding="24dp"
+			android:textColor="#D5DDE6"
+			android:textSize="22sp" />
+	</ScrollView>
+
+	<TextView
+		android:id="@+id/stageEmpty"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:gravity="center"
+		android:text="等待画面"
+		android:textColor="#9AABBC"
+		android:textSize="18sp" />
+
+	<TextView
+		android:id="@+id/stageLabel"
+		android:layout_width="wrap_content"
+		android:layout_height="wrap_content"
+		android:layout_gravity="top|start"
+		android:layout_margin="16dp"
+		android:background="#99000000"
+		android:paddingStart="12dp"
+		android:paddingTop="6dp"
+		android:paddingEnd="12dp"
+		android:paddingBottom="6dp"
+		android:textColor="#FFFFFF"
+		android:textSize="14sp" />
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_gravity="bottom"
+		android:orientation="vertical">
+
+		<LinearLayout
+			android:id="@+id/peoplePanel"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:background="#F2111418"
+			android:orientation="vertical"
+			android:visibility="gone">
+
+			<TextView
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:paddingStart="16dp"
+				android:paddingTop="12dp"
+				android:paddingEnd="16dp"
+				android:text="人员"
+				android:textColor="#9AABBC"
+				android:textSize="13sp" />
+
+			<ScrollView
+				android:layout_width="match_parent"
+				android:layout_height="240dp">
+				<LinearLayout
+					android:id="@+id/peopleList"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:orientation="vertical" />
+			</ScrollView>
+		</LinearLayout>
+
+		<LinearLayout
+			android:id="@+id/menuPanel"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:background="#F2111418"
+			android:orientation="vertical"
+			android:padding="12dp"
+			android:visibility="gone">
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnSwitchCamera"
+				style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:text="切换摄像头"
+				android:textColor="#FFFFFF" />
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnSipCall"
+				style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:text="呼叫"
+				android:textColor="#FFFFFF" />
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnSipHangup"
+				style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:text="挂断"
+				android:textColor="#FFFFFF" />
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnLeave"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:text="退出房间" />
+		</LinearLayout>
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:background="#CC0E141B"
+			android:gravity="center_vertical"
+			android:orientation="horizontal"
+			android:padding="8dp">
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnPeople"
+				style="@style/Widget.MaterialComponents.Button.TextButton"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:text="人员"
+				android:textColor="#FFFFFF" />
+
+			<com.google.android.material.button.MaterialButton
+				android:id="@+id/btnMenu"
+				style="@style/Widget.MaterialComponents.Button.TextButton"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:text="功能"
+				android:textColor="#FFFFFF" />
+
+			<TextView
+				android:id="@+id/roomTitle"
+				android:layout_width="0dp"
+				android:layout_height="wrap_content"
+				android:layout_weight="1"
+				android:gravity="end"
+				android:paddingEnd="8dp"
+				android:textColor="#9AABBC"
+				android:textSize="13sp" />
+		</LinearLayout>
+	</LinearLayout>
+</FrameLayout>

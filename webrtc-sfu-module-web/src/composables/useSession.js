@@ -2046,11 +2046,30 @@ export function remoteAudioSources() {
     const original = !session.translation[tile.peerId]
     const cinemaTile = (tile.streamId && String(tile.streamId).endsWith('-cinema'))
       || tile.tracks.some(x => x.source && String(x.source).startsWith('cinema'))
+    const liveVideo = tile.stream.getVideoTracks().some(t => t.readyState !== 'ended')
     for (const track of tile.stream.getAudioTracks()) {
       if (track.readyState === 'ended') {
         continue
       }
-      track.enabled = cinemaTile || original
+      const play = cinemaTile || original
+      track.enabled = play
+      // Audio-only peers (a SIP call has no camera) do not play through a <video>.
+      if (liveVideo || !play) {
+        continue
+      }
+      live.add(track.id)
+      let isolated = remoteAudioStreamByTrack.get(track.id)
+      if (!isolated || isolated.getAudioTracks()[0] !== track) {
+        isolated = new MediaStream([track])
+        remoteAudioStreamByTrack.set(track.id, isolated)
+      }
+      out.push({
+        key: tile.streamId + ':' + track.id,
+        trackId: track.id,
+        peerId: tile.peerId,
+        stream: isolated,
+        rev: tile.rev
+      })
     }
   }
   for (const id of [...remoteAudioStreamByTrack.keys()]) {

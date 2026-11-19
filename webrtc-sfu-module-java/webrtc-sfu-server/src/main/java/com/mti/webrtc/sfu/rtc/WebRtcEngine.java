@@ -164,9 +164,9 @@ public class WebRtcEngine implements DisposableBean {
 	}
 
 	/**
-	 * Codec preferences for a subscriber's sending audio transceiver. The publisher's codec goes first so matching
-	 * subscribers are forwarded; the configured fallbacks follow so a peer that cannot decode it (a SIP gateway that
-	 * only speaks PCMU, for example) still gets media, which the slot then transcodes.
+	 * Codec preferences for a sending audio transceiver. The publisher's codec goes first so a matching peer can be
+	 * forwarded; the configured fallbacks (opus, PCMU, PCMA, G722) follow so a peer that only speaks one of them
+	 * still negotiates. The sender's parameters after the answer say which one was selected.
 	 */
 	public List<RTCRtpCodecCapability> subscriberAudioPreferences(String codec) {
 		List<RTCRtpCodecCapability> caps = factory.getRtpSenderCapabilities(MediaType.AUDIO).getCodecs();

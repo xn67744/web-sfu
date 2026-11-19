@@ -12,6 +12,9 @@ import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.media.MediaStream;
 import dev.onvoid.webrtc.media.MediaStreamTrack;
 import dev.onvoid.webrtc.media.MediaType;
+import dev.onvoid.webrtc.media.audio.AudioTrack;
+import dev.onvoid.webrtc.media.audio.AudioTrackSink;
+import dev.onvoid.webrtc.media.audio.CustomAudioSource;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -31,12 +34,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Bridges SIP endpoints (FreeSWITCH, IP phones, SIP trunks with WebRTC media) into rooms. A call is a server-side
  * participant of kind SIP with one send-receive connection: what the SIP side sends is published into the room like
  * any other track (everyone hears it, it can be recorded), and the room is sent back to the SIP side by following
- * one publisher, the caller by default or the active speaker, without mixing or transcoding unless codecs differ.
+ * one publisher, the caller by default or the active speaker. Outbound audio is a local track attached before the
+ * offer and fed with that publisher's decoded PCM, so the encoder uses whichever codec the answer selected.
  * <p>
  * The gateway reports every call event to one listener with the job id, so this service routes by job id; all
  * call state is confined to the call's peer executor.
@@ -146,17 +151,26 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 
 	@Override
 	public void onTrackPublished(Room room, TrackForwarder track) {
-		forRoom(room, c -> c.follower.retarget(false));
+		forRoom(room, c -> {
+			c.follower.retarget(false);
+			c.followOutboundAudio();
+		});
 	}
 
 	@Override
 	public void onTrackUnpublished(Room room, TrackForwarder track) {
-		forRoom(room, c -> c.follower.onTrackGone(track));
+		forRoom(room, c -> {
+			c.follower.onTrackGone(track);
+			c.followOutboundAudio();
+		});
 	}
 
 	@Override
 	public void onActiveSpeaker(Room room, String peerId) {
-		forRoom(room, c -> c.follower.onActiveSpeaker());
+		forRoom(room, c -> {
+			c.follower.onActiveSpeaker();
+			c.followOutboundAudio();
+		});
 	}
 
 	private void forRoom(Room room, java.util.function.Consumer<Call> action) {
@@ -320,6 +334,14 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 		PublisherFollower follower;
 		RTCPeerConnection pc;
 		ScheduledFuture<?> answerTimer;
+		/** Local track offered to the SIP peer. Attached before the offer so the send stream exists. */
+		CustomAudioSource outboundAudio;
+		AudioTrack outboundTrack;
+		AudioTrack feeding;
+		AudioTrackSink outboundSink;
+		final AtomicBoolean loggedPcm = new AtomicBoolean();
+		/** Answer SDP, so the published track is labeled with the codec the peer actually sends. */
+		volatile String remoteAnswer;
 
 		Call(String jobId, String number, String follow, boolean video, boolean incoming) {
 			this.jobId = jobId;
@@ -378,7 +400,14 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 			init.streamIds = List.of(peer.id());
 			RTCRtpTransceiver t = pc.addTransceiver(type, init);
 			applyCodecPreferences(t, type);
-			slots.add(new SendSlot(t, type == MediaType.AUDIO ? MediaKind.AUDIO : MediaKind.VIDEO, this));
+			MediaKind kind = type == MediaType.AUDIO ? MediaKind.AUDIO : MediaKind.VIDEO;
+			if (kind == MediaKind.AUDIO) {
+				bindOutboundAudio(t.getSender());
+			}
+			slots.add(new SendSlot(t, kind, this, kind == MediaKind.AUDIO));
+			if (kind == MediaKind.AUDIO) {
+				followOutboundAudio();
+			}
 		}
 
 		void applyCodecPreferences(RTCRtpTransceiver t, MediaType type) {
@@ -395,6 +424,75 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 			}
 		}
 
+		/** A live track has to be on the sender before the offer, or a later replaceTrack never starts RTP. */
+		void bindOutboundAudio(RTCRtpSender sender) {
+			outboundAudio = new CustomAudioSource();
+			outboundTrack = engine.factory().createAudioTrack(peer.id() + "-sip-out", outboundAudio);
+			outboundTrack.setEnabled(true);
+			sender.replaceTrack(outboundTrack);
+		}
+
+		/**
+		 * Copies the followed publisher's decoded audio into the track that was offered. The encoder emits whatever
+		 * codec the answer selected; the choice is read from our sender, not from the remote's logs.
+		 */
+		void followOutboundAudio() {
+			if (outboundAudio == null || closed || follower == null) {
+				return;
+			}
+			String who = follower.watching() != null ? follower.watching() : follower.pickPublisher();
+			TrackForwarder src = who == null ? null : follower.trackOf(who, MediaKind.AUDIO);
+			AudioTrack remote = src != null && src.track() instanceof AudioTrack audio ? audio : null;
+			if (remote == feeding) {
+				return;
+			}
+			detachFeed();
+			feeding = remote;
+			if (remote == null) {
+				LOG.info("[{}] SIP outbound audio has no publisher track yet", peer.id());
+				return;
+			}
+			CustomAudioSource dest = outboundAudio;
+			String from = src.peerId();
+			outboundSink = (data, bits, rate, channels, frames) -> {
+				if (closed || data == null || data.length == 0 || frames <= 0) {
+					return;
+				}
+				dest.pushAudio(Arrays.copyOf(data, data.length), bits, rate, channels, frames);
+				if (loggedPcm.compareAndSet(false, true)) {
+					LOG.info("[{}] SIP outbound audio receiving PCM {} Hz x{} from {}", peer.id(), rate, channels, from);
+				}
+			};
+			remote.addSink(outboundSink);
+		}
+
+		void detachFeed() {
+			if (feeding != null && outboundSink != null) {
+				try {
+					feeding.removeSink(outboundSink);
+				}
+				catch (Throwable t) {
+					LOG.debug("[{}] remove audio sink failed: {}", peer.id(), t.toString());
+				}
+			}
+			feeding = null;
+			outboundSink = null;
+			loggedPcm.set(false);
+		}
+
+		void logNegotiatedAudio() {
+			for (SendSlot s : slots) {
+				if (s.kind() != MediaKind.AUDIO) {
+					continue;
+				}
+				s.onNegotiated();
+				TrackForwarder src = s.source();
+				LOG.info("[{}] SIP audio negotiated {} (publisher {})", peer.id(),
+						s.negotiatedCodec() == null ? "unknown" : s.negotiatedCodec(),
+						src == null || src.codec() == null ? "none" : src.codec());
+			}
+		}
+
 		TrackForwarder initialSource(MediaKind kind) {
 			String p = follower.pickPublisher();
 			return p == null ? null : follower.trackOf(p, kind);
@@ -404,15 +502,28 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 			if (answerTimer != null) {
 				answerTimer.cancel(false);
 			}
-			Rtc.setRemote(pc, new RTCSessionDescription(RTCSdpType.ANSWER, sdpAnswer))
+			if (sdpAnswer == null || !sdpAnswer.contains("a=fingerprint:")) {
+				LOG.warn("[{}] SIP answer has no DTLS fingerprint; media needs ICE + DTLS-SRTP:\n{}", peer.id(), sdpAnswer);
+			}
+			String offer = pc.getLocalDescription() == null ? "" : pc.getLocalDescription().sdp;
+			String answer = SdpUtils.ensureAnswerCandidate(SdpUtils.alignAnswerBundle(offer, sdpAnswer));
+			remoteAnswer = answer;
+			if (!answer.equals(sdpAnswer)) {
+				LOG.info("[{}] aligned SIP answer mids with the WebRTC BUNDLE offer", peer.id());
+			}
+			Rtc.setRemote(pc, new RTCSessionDescription(RTCSdpType.ANSWER, answer))
 					.thenRunAsync(() -> {
 						onMediaNegotiated();
 						setState("connected");
 					}, peer.executor())
-					.exceptionally(e -> fail("answer", e));
+					.exceptionally(e -> {
+						LOG.warn("[{}] rejected SIP answer SDP:\n{}", peer.id(), answer);
+						return fail("answer", e);
+					});
 		}
 
 		void answerIncoming(String sdpOffer) {
+			remoteAnswer = sdpOffer;
 			pc = engine.createPeerConnection(this);
 			setState("answering");
 			Rtc.setRemote(pc, new RTCSessionDescription(RTCSdpType.OFFER, sdpOffer))
@@ -425,8 +536,12 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 							MediaKind kind = MediaKind.of(track.getKind());
 							t.setDirection(RTCRtpTransceiverDirection.SEND_RECV);
 							applyCodecPreferences(t, kind == MediaKind.AUDIO ? MediaType.AUDIO : MediaType.VIDEO);
-							slots.add(new SendSlot(t, kind, this));
+							if (kind == MediaKind.AUDIO) {
+								bindOutboundAudio(t.getSender());
+							}
+							slots.add(new SendSlot(t, kind, this, kind == MediaKind.AUDIO));
 						}
+						followOutboundAudio();
 					}, peer.executor())
 					.thenCompose(v -> Rtc.createAnswer(pc))
 					.thenCompose(answer -> Rtc.setLocal(pc, answer))
@@ -459,22 +574,29 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 				TrackForwarder f = new TrackForwarder(peer.id() + "_" + mid, peer.id(), kind,
 						kind == MediaKind.AUDIO ? "mic" : "camera", t,
 						manager.props().getForwarding().getKeyFrameMinInterval().toMillis(), engine.factory());
+				if (kind == MediaKind.AUDIO) {
+					String codec = SdpUtils.firstAudioCodec(remoteAnswer);
+					if (codec != null) {
+						f.setCodec(codec);
+					}
+				}
 				f.start();
 				published.put(mid, f);
 				peer.room().publishTrack(f);
 			}
 			mediaReady = true;
 			follower.retarget(true);
+			followOutboundAudio();
+			logNegotiatedAudio();
 			LOG.info("[{}] SIP call with {} established ({} tracks in, following {})", peer.id(), number,
 					published.size(), follower.watching());
 		}
 
-		/** SIP has no trickle: the offer carries all gathered candidates and a routable connection address. */
+		/** SIP has no trickle: the offer carries the LAN host candidate and a routable connection address. */
 		String sipSdp(String sdp) {
 			String announced = manager.props().getIce().getAnnouncedIp();
 			String address = announced != null && !announced.isBlank() ? announced : props.getLocalIp();
-			String out = SdpUtils.announceSdp(sdp, announced);
-			return out.replace("c=IN IP4 0.0.0.0", "c=IN IP4 " + address);
+			return SdpUtils.directSipSdp(sdp, address);
 		}
 
 		Void fail(String step, Throwable e) {
@@ -506,6 +628,7 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 		@Override
 		public void onConnectionChange(RTCPeerConnectionState s) {
 			Peer p = peer;
+			LOG.info("[{}] SIP media {}", p == null ? "?" : p.id(), s);
 			if (p != null && !closed && (s == RTCPeerConnectionState.FAILED || s == RTCPeerConnectionState.CLOSED)) {
 				engine.scheduler().execute(() -> manager.leave(p, "sip media " + s));
 			}
@@ -535,6 +658,7 @@ public class SipBridgeService implements JainSipClientListener, JainSipCallListe
 			if (answerTimer != null) {
 				answerTimer.cancel(false);
 			}
+			detachFeed();
 			if (!sipEnded) {
 				sipEnded = true;
 				try {

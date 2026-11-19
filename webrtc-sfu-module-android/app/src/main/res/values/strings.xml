@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<string name="app_name">MTI SFU Android</string>
-	<string name="hint_ws">ws://10.0.2.2:8092/ws</string>
-	<string name="hint_room">demo</string>
-	<string name="hint_name">android</string>
+	<string name="app_name">会议</string>
+	<string name="hint_ws">wss://192.168.0.118:5443/ws</string>
+	<string name="hint_room">test1</string>
+	<string name="hint_name">我</string>
 	<string name="hint_sip">1001</string>
-	<string name="join">Join room</string>
-	<string name="leave">Leave</string>
-	<string name="publish">Publish A/V</string>
-	<string name="sip_call">SIP Call (via SFU)</string>
-	<string name="sip_hangup">SIP Hangup</string>
-	<string name="status_idle">Idle</string>
+	<string name="cinema_wait">等待房主播放…</string>
 </resources>

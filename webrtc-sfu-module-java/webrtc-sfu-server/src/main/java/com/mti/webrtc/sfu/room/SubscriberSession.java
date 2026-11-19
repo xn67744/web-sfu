@@ -10,6 +10,7 @@ import com.mti.webrtc.sfu.rtc.SdpUtils;
 import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.media.MediaStream;
 import dev.onvoid.webrtc.media.audio.AudioTrack;
+import dev.onvoid.webrtc.media.audio.AudioTrackSink;
 import dev.onvoid.webrtc.media.audio.CustomAudioSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +19,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Sending peer connection of a peer: the server offers the subscribed tracks, the client answers. Subscriptions
@@ -34,6 +36,8 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 	private final SfuProperties props;
 	private final List<SendSlot> slots = new ArrayList<>();
 	private final Map<String, SendSlot> byTrack = new LinkedHashMap<>();
+	/** Decoded audio feeding a sender whose codec is chosen by the subscriber's answer. */
+	private final Map<String, PcmFeed> pcmFeeds = new HashMap<>();
 	/** Translated speech injected for this listener only, keyed by the publisher peer id. */
 	private final Map<String, TranslationOutlet> translations = new java.util.concurrent.ConcurrentHashMap<>();
 	private final List<RTCIceCandidate> pendingCandidates = new ArrayList<>();
@@ -74,9 +78,10 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 			return;
 		}
 		ensurePc();
+		boolean pcm = decodeForSubscriber(f);
 		SendSlot slot = null;
 		for (SendSlot s : slots) {
-			if (s.kind() == f.kind() && s.source() == null && !byTrack.containsValue(s)) {
+			if (s.kind() == f.kind() && s.source() == null && !byTrack.containsValue(s) && s.holdsTrack() == pcm) {
 				slot = s;
 				break;
 			}
@@ -86,27 +91,93 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 			init.direction = RTCRtpTransceiverDirection.SEND_ONLY;
 			init.streamIds = List.of(f.streamId());
 			RTCRtpTransceiver t = pc.addTransceiver(f.kind().mediaType(), init);
-			slot = new SendSlot(t, f.kind(), this);
+			preferCodecs(t, f);
+			if (pcm) {
+				attachPcmFeed(t.getSender(), f);
+			}
+			slot = new SendSlot(t, f.kind(), this, pcm);
 			slots.add(slot);
 		}
 		else {
 			slot.transceiver().setDirection(RTCRtpTransceiverDirection.SEND_ONLY);
 			slot.sender().setStreams(List.of(f.streamId()));
+			preferCodecs(slot.transceiver(), f);
+			if (pcm) {
+				attachPcmFeed(slot.sender(), f);
+			}
 		}
+		slot.attach(f, quality);
+		byTrack.put(f.trackId(), slot);
+		negotiate();
+	}
+
+	/**
+	 * Opus from another WebRTC publisher is forwarded as-is. SIP and any other codec are decoded to PCM and
+	 * encoded as whatever this subscriber's answer selects, on a track attached before the offer.
+	 */
+	private boolean decodeForSubscriber(TrackForwarder f) {
+		if (f.kind() != MediaKind.AUDIO) {
+			return false;
+		}
+		Peer publisher = peer.room().peer(f.peerId());
+		if (publisher != null && publisher.kind() == PeerKind.SIP) {
+			return true;
+		}
+		String codec = f.codec();
+		return codec != null && !codec.equalsIgnoreCase("opus");
+	}
+
+	private void preferCodecs(RTCRtpTransceiver transceiver, TrackForwarder f) {
 		try {
 			if (f.kind() == MediaKind.VIDEO) {
-				slot.transceiver().setCodecPreferences(manager.engine().subscriberVideoPreferences(f.codec(), f.fmtp()));
+				transceiver.setCodecPreferences(manager.engine().subscriberVideoPreferences(f.codec(), f.fmtp()));
 			}
 			else {
-				slot.transceiver().setCodecPreferences(manager.engine().subscriberAudioPreferences(f.codec()));
+				transceiver.setCodecPreferences(manager.engine().subscriberAudioPreferences(f.codec()));
 			}
 		}
 		catch (Throwable e) {
 			LOG.warn("[{}] codec preferences rejected: {}", peer.id(), e.toString());
 		}
-		slot.attach(f, quality);
-		byTrack.put(f.trackId(), slot);
-		negotiate();
+	}
+
+	private void attachPcmFeed(RTCRtpSender sender, TrackForwarder f) {
+		detachPcmFeed(f.trackId());
+		if (!(f.track() instanceof AudioTrack remote)) {
+			LOG.warn("[{}] {} has no audio track to decode", peer.id(), f.trackId());
+			return;
+		}
+		remote.setEnabled(true);
+		CustomAudioSource source = new CustomAudioSource();
+		AudioTrack local = manager.engine().factory().createAudioTrack(f.trackId() + "-pcm-" + peer.id(), source);
+		local.setEnabled(true);
+		sender.replaceTrack(local);
+		AtomicBoolean logged = new AtomicBoolean();
+		AudioTrackSink sink = (data, bits, rate, channels, frames) -> {
+			if (closed || data == null || data.length == 0 || frames <= 0) {
+				return;
+			}
+			source.pushAudio(Arrays.copyOf(data, data.length), bits, rate, channels, frames);
+			if (logged.compareAndSet(false, true)) {
+				LOG.info("[{}] decoded {} {} to PCM {} Hz x{}", peer.id(), f.peerId(), f.codec(), rate, channels);
+			}
+		};
+		remote.addSink(sink);
+		pcmFeeds.put(f.trackId(), new PcmFeed(remote, sink));
+		LOG.info("[{}] encoding {} {} into the subscriber's negotiated codec", peer.id(), f.peerId(), f.codec());
+	}
+
+	private void detachPcmFeed(String trackId) {
+		PcmFeed feed = pcmFeeds.remove(trackId);
+		if (feed == null) {
+			return;
+		}
+		try {
+			feed.remote.removeSink(feed.sink);
+		}
+		catch (Throwable t) {
+			LOG.debug("[{}] remove decoded-audio sink failed: {}", peer.id(), t.toString());
+		}
 	}
 
 	public void unsubscribe(String trackId) {
@@ -114,6 +185,7 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 		if (slot == null || closed) {
 			return;
 		}
+		detachPcmFeed(trackId);
 		slot.detach();
 		slot.transceiver().setDirection(RTCRtpTransceiverDirection.INACTIVE);
 		negotiate();
@@ -519,6 +591,9 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 		if (answerTimer != null) {
 			answerTimer.cancel(false);
 		}
+		for (String trackId : new ArrayList<>(pcmFeeds.keySet())) {
+			detachPcmFeed(trackId);
+		}
 		for (SendSlot s : slots) {
 			s.close();
 		}
@@ -577,5 +652,8 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 			m.put("mid", transceiver.getMid());
 			return m;
 		}
+	}
+
+	private record PcmFeed(AudioTrack remote, AudioTrackSink sink) {
 	}
 }
