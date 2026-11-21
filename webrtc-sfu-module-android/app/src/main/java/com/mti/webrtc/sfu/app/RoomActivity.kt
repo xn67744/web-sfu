@@ -10,6 +10,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.util.Log
 import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -470,6 +471,11 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		}
 		bindStage(track, stageId == "local" && useFront)
 		val waiting = track == null
+		if (waiting && stageId == "cinema") {
+			Log.w(TAG, "cinema stage waits: remoteVideos=${remoteVideos.size} " +
+					"labels=${remoteVideos.values.map { "${it.mid}:${it.source}@${it.peerId}" }} " +
+					"playSource=${cinema.playSource} moviePeer=${cinema.moviePeerId} host=${cinemaHostId()}")
+		}
 		binding.stageEmptyBox.visibility = if (waiting) View.VISIBLE else View.GONE
 		val title = stageTitle()
 		if (stageId == "cinema") {
@@ -517,6 +523,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	override fun onTrack(info: RemoteTrackInfo) {
 		info.track.setEnabled(true)
 		if (info.track is VideoTrack) {
+			Log.d(TAG, "onTrack mid=${info.mid} source=${info.source} peer=${info.peerId} stream=${info.streamId}")
 			remoteVideos[info.mid] = info
 			refreshStage()
 		}
@@ -698,7 +705,20 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		}
 	}
 
-	private fun pickCinemaVideo(): RemoteTrackInfo? = remoteVideos.values.firstOrNull { isCinemaVideo(it) }
+	private fun pickCinemaVideo(): RemoteTrackInfo? {
+		remoteVideos.values.firstOrNull { isCinemaVideo(it) }?.let { return it }
+		// 兜底：影院正在播放，但轨道没带 source 标记（或标记丢失）时：
+		// 先认房主那一路视频，再退化为“房间里唯一的一路视频”（影院模式下房主只发影院画面）。
+		if (!cinema.active || cinema.playSource.isEmpty() || cinema.playSource == "doc") return null
+		val host = cinema.moviePeerId.ifEmpty { cinemaHostId() }
+		remoteVideos.values.filter { host.isNotEmpty() && it.peerId == host }.singleOrNull()?.let {
+			Log.w(TAG, "cinema track unlabelled, using host video mid=${it.mid} stream=${it.streamId}")
+			return it
+		}
+		return remoteVideos.values.singleOrNull()?.also {
+			Log.w(TAG, "cinema track unlabelled, using the only remote video mid=${it.mid} peer=${it.peerId}")
+		}
+	}
 
 	private fun isCinemaVideo(info: RemoteTrackInfo): Boolean {
 		val source = info.source.orEmpty()
@@ -786,6 +806,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		const val EXTRA_ROOM = "room"
 		const val EXTRA_NAME = "name"
 		const val EXTRA_SIP = "sip"
+		private const val TAG = "RoomActivity"
 		private const val STATUS_PENDING = 0
 		private const val STATUS_OK = 1
 		private const val STATUS_BAD = 2

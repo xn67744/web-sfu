@@ -73,9 +73,30 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 		}
 	}
 
-	public void subscribe(TrackForwarder f, QualityRequest quality) {
+	public boolean subscribe(TrackForwarder f, QualityRequest quality) {
+		return subscribe(f, quality, true);
+	}
+
+	/**
+	 * Subscribes every track with a single follow-up offer. Used when a peer joins a room that already has
+	 * published tracks: attaching all of them first gives one offer that already carries every track, instead
+	 * of a burst of per-track offers (and tracks whose mid is not yet negotiated in between).
+	 */
+	public void subscribeAll(List<TrackForwarder> tracks, QualityRequest quality) {
+		boolean any = false;
+		for (TrackForwarder f : tracks) {
+			if (subscribe(f, quality, false)) {
+				any = true;
+			}
+		}
+		if (any) {
+			negotiate();
+		}
+	}
+
+	public boolean subscribe(TrackForwarder f, QualityRequest quality, boolean negotiate) {
 		if (closed || f.isClosed() || byTrack.containsKey(f.trackId()) || f.peerId().equals(peer.id())) {
-			return;
+			return false;
 		}
 		ensurePc();
 		boolean pcm = decodeForSubscriber(f);
@@ -108,7 +129,10 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 		}
 		slot.attach(f, quality);
 		byTrack.put(f.trackId(), slot);
-		negotiate();
+		if (negotiate) {
+			negotiate();
+		}
+		return true;
 	}
 
 	/**
@@ -273,7 +297,9 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 		List<Map<String, Object>> list = new ArrayList<>();
 		for (SendSlot slot : byTrack.values()) {
 			TrackForwarder f = slot.source();
-			if (f == null) {
+			// A slot attached while this offer was being built is not part of its SDP yet (mid not negotiated);
+			// listing it with a null mid only confuses clients. The follow-up offer announces it.
+			if (f == null || slot.mid() == null) {
 				continue;
 			}
 			Map<String, Object> m = f.describe();
@@ -392,7 +418,12 @@ public final class SubscriberSession implements PeerConnectionObserver, SendSlot
 		LOG.warn("[{}] no subscriber answer within {} (attempt {})", peer.id(),
 				props.getSubscriber().getNegotiationTimeout(), consecutiveTimeouts);
 		if (consecutiveTimeouts >= 3) {
+			// The client is gone or cannot negotiate. Closing the transport makes it reconnect and rejoin
+			// cleanly; leaving the socket open would keep it in a silent zombie state (ping still succeeds).
+			LOG.warn("[{}] no subscriber answer {} times, closing transport for reconnect", peer.id(),
+					consecutiveTimeouts);
 			manager.leave(peer, "negotiation timeout");
+			peer.transport().close("negotiation timeout");
 			return;
 		}
 		Rtc.setLocal(pc, new RTCSessionDescription(RTCSdpType.ROLLBACK, ""))

@@ -120,10 +120,8 @@ public class RoomManager {
 				if (subscribe) {
 					List<TrackForwarder> existing = new ArrayList<>(room.tracks());
 					peer.executor().execute(() -> {
-						for (TrackForwarder f : existing) {
-							if (!peer.isClosed()) {
-								peer.subscriber().subscribe(f, QualityRequest.DEFAULT);
-							}
+						if (!peer.isClosed()) {
+							peer.subscriber().subscribeAll(existing, QualityRequest.DEFAULT);
 						}
 					});
 				}

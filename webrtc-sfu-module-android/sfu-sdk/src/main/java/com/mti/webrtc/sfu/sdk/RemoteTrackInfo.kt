@@ -5,11 +5,11 @@ import org.webrtc.RtpReceiver
 
 data class RemoteTrackInfo(
 	val mid: String,
-	val trackId: String?,
-	val peerId: String?,
-	val source: String?,
-	val streamId: String,
+	val trackId: String? = null,
+	val peerId: String? = null,
+	val source: String? = null,
+	val streamId: String = "",
 	val track: MediaStreamTrack,
 	val receiver: RtpReceiver,
-	val raw: Map<String, Any?>,
+	val raw: Map<String, Any?> = emptyMap(),
 )

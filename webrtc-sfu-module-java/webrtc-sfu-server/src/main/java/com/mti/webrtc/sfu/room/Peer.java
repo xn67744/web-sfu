@@ -140,6 +140,9 @@ public final class Peer {
 			// Server-side peers and clients that keep failing cannot be recovered by an ICE restart.
 			LOG.warn("[{}] {} connection lost, removing peer", id, role.name().toLowerCase());
 			manager.leave(this, "connection failed");
+			// Close the signaling transport too: without it the client never learns it was removed
+			// (its ping keeps succeeding) and stays in a silent zombie state. It reconnects and rejoins.
+			transport().close("connection failed");
 			return;
 		}
 		LOG.info("[{}] {} connection failed, ICE restart #{}", id, role.name().toLowerCase(), attempts);

@@ -81,6 +81,9 @@ class SfuClient(private val options: SfuOptions) {
 	private var keepAlive: Runnable? = null
 	private val pubLock = Any()
 	private val subLock = Any()
+	/** Subscriber offers settle one at a time; while one SDP chain is in flight later offers queue up. */
+	private val offerQueue = ArrayDeque<JSONObject>()
+	private var offerBusy = false
 
 	fun addListener(listener: Listener) {
 		listeners.add(listener)
@@ -456,41 +459,82 @@ class SfuClient(private val options: SfuOptions) {
 	}
 
 	private fun onOffer(data: JSONObject) {
+		// Parity with the web SDK (_subChain): overlapping SDP operations on the subscriber PC abort the
+		// whole negotiation chain, so each offer runs its full chain (setRemote -> answer -> setLocal ->
+		// sync) before the next one starts. The server sends the next offer only after our answer anyway;
+		// the queue only matters for rollback/retry offers after a slow or failed round.
+		offerQueue.addLast(data)
+		drainOffers()
+	}
+
+	private fun drainOffers() {
+		if (offerBusy) return
+		val next = offerQueue.removeFirstOrNull() ?: return
+		offerBusy = true
+		processOffer(next)
+	}
+
+	private fun processOffer(data: JSONObject) {
 		synchronized(subLock) {
 			ensureSubscriber()
-			val pc = sub ?: return
+			val pc = sub
+			if (pc == null || closed) {
+				finishOffer()
+				return
+			}
 			val offerSdp = data.optString("sdp")
 			pc.setRemoteDescription(object : SdpObserverAdapter() {
 				override fun onSetSuccess() {
+					if (sub !== pc || closed) {
+						finishOffer()
+						return
+					}
 					for (c in subCandidates.toList()) {
 						pc.addIceCandidate(c)
 					}
 					subCandidates.clear()
 					pc.createAnswer(object : SdpObserverAdapter() {
 						override fun onCreateSuccess(desc: SessionDescription) {
+							if (sub !== pc || closed) {
+								finishOffer()
+								return
+							}
 							pc.setLocalDescription(object : SdpObserverAdapter() {
 								override fun onSetSuccess() {
 									try {
-										request("answer", JSONObject().put("sdp", pc.localDescription?.description)) { }
+										request("answer", JSONObject().put("sdp", pc.localDescription?.description)) { result ->
+											result.onFailure { Log.w(TAG, "subscriber answer rejected: ${it.message}") }
+										}
 										syncRemoteTracks(data.optJSONArray("tracks"))
 									} catch (t: Throwable) {
 										Log.e(TAG, "subscriber answer failed", t)
 									}
+									finishOffer()
 								}
 								override fun onSetFailure(error: String) {
 									Log.e(TAG, "subscriber setLocal failed: $error")
+									finishOffer()
 								}
 							}, desc)
 						}
 						override fun onCreateFailure(error: String) {
 							Log.e(TAG, "subscriber createAnswer failed: $error")
+							finishOffer()
 						}
 					}, MediaConstraints())
 				}
 				override fun onSetFailure(error: String) {
 					Log.e(TAG, "subscriber setRemote failed: $error")
+					finishOffer()
 				}
 			}, SessionDescription(SessionDescription.Type.OFFER, offerSdp))
+		}
+	}
+
+	private fun finishOffer() {
+		main.post {
+			offerBusy = false
+			drainOffers()
 		}
 	}
 
@@ -519,7 +563,27 @@ class SfuClient(private val options: SfuOptions) {
 			override fun onRemoveStream(p0: org.webrtc.MediaStream?) {}
 			override fun onDataChannel(p0: org.webrtc.DataChannel?) {}
 			override fun onRenegotiationNeeded() {}
-			override fun onAddTrack(p0: org.webrtc.RtpReceiver?, p1: Array<out org.webrtc.MediaStream>?) {}
+
+			override fun onAddTrack(receiver: org.webrtc.RtpReceiver?, streams: Array<out org.webrtc.MediaStream>?) {
+				// Safety net: bind the media the SDP actually delivered, even before/without the offer metadata.
+				// syncRemoteTracks fills in trackId/source/peerId afterwards and re-emits.
+				val track = receiver?.track() ?: return
+				val transceiver = sub?.transceivers?.firstOrNull { it.receiver === receiver }
+				val mid = transceiver?.mid
+				Log.d(TAG, "onAddTrack ${track.kind()} ${track.id()} mid=$mid")
+				if (mid.isNullOrEmpty() || remote.containsKey(mid)) return
+				val info = RemoteTrackInfo(
+					mid = mid,
+					track = track,
+					receiver = receiver,
+					raw = emptyMap(),
+				)
+				remote[mid] = info
+				if (track is VideoTrack) {
+					track.setEnabled(true)
+				}
+				emit { it.onTrack(info) }
+			}
 		}
 		sub = WebRtcFactory.factory.createPeerConnection(rtcConfig(), observer)
 	}
@@ -527,43 +591,65 @@ class SfuClient(private val options: SfuOptions) {
 	private fun syncRemoteTracks(list: JSONArray?) {
 		val pc = sub ?: return
 		val next = LinkedHashMap<String, JSONObject>()
+		val order = ArrayList<JSONObject>()
 		if (list != null) {
 			for (i in 0 until list.length()) {
 				val info = list.getJSONObject(i)
 				next[info.optString("mid")] = info
+				order.add(info)
 			}
 		}
 		for ((mid, old) in remote.toMap()) {
 			val now = next[mid]
 			// A peer that rejoins under the same id republishes the same track ids; createdAt tells them apart.
-			if (now == null || now.optString("trackId") != (old.trackId ?: "")
-				|| now.optLong("createdAt") != ((old.raw["createdAt"] as? Number)?.toLong() ?: 0L)
-			) {
+			// Placeholders from onAddTrack carry no track id yet, so only a real id mismatch means a new track.
+			val rebind = old.trackId != null && now != null && now.optString("trackId") != old.trackId
+			val createdAtChanged = now != null && old.trackId != null
+					&& now.optLong("createdAt") != ((old.raw["createdAt"] as? Number)?.toLong() ?: 0L)
+			if (now == null || rebind || createdAtChanged) {
 				remote.remove(mid)
 				emit { it.onTrackRemoved(old) }
 			}
 		}
-		for ((mid, info) in next) {
-			if (remote.containsKey(mid)) continue
-			val t = pc.transceivers.firstOrNull { it.mid == mid } ?: continue
+		val transceivers = pc.transceivers
+		if (order.isNotEmpty()) {
+			Log.d(TAG, "offer tracks=${order.size} mds=${next.keys} transceivers=${transceivers.map { it.mid }}")
+		}
+		for ((index, info) in order.withIndex()) {
+			val mid = info.optString("mid")
+			// mid is the contract, but if the client object lags behind the SDP the m-line order still maps
+			// 1:1 onto the transceiver list (the server builds both in the same order).
+			val t = transceivers.firstOrNull { it.mid == mid } ?: transceivers.getOrNull(index)?.also {
+				Log.w(TAG, "mid $mid missing on subscriber pc, matched by order to ${it.mid}")
+			} ?: continue
 			val track = t.receiver.track() ?: continue
+			val key = mid.ifEmpty { t.mid ?: index.toString() }
+			val source = info.optStringOrNull("source")
+			val bound = remote[key]
+			// Already bound with the same label: nothing changed, keep the previous emission from repeating.
+			if (bound != null && bound.track === track && bound.source == source) continue
 			val streamId = info.optString("streamId").ifEmpty { info.optString("peerId") }
 			val raw = jsonToMap(info)
 			val full = RemoteTrackInfo(
-				mid = mid,
+				mid = key,
 				trackId = info.optStringOrNull("trackId"),
 				peerId = info.optStringOrNull("peerId"),
-				source = info.optStringOrNull("source"),
+				source = source,
 				streamId = streamId,
 				track = track,
 				receiver = t.receiver,
 				raw = raw,
 			)
-			remote[mid] = full
+			remote[key] = full
 			if (track is VideoTrack) {
 				track.setEnabled(true)
 			}
+			Log.d(TAG, "track mid=$key trackId=${full.trackId} source=${full.source} peer=${full.peerId} " +
+					"kind=${track.kind()}")
 			emit { it.onTrack(full) }
+		}
+		if (order.isNotEmpty() && remote.isEmpty()) {
+			Log.w(TAG, "offer carried ${order.size} tracks but none could be bound to the subscriber pc")
 		}
 	}
 
@@ -590,6 +676,8 @@ class SfuClient(private val options: SfuOptions) {
 		pub = null
 		sub?.close()
 		sub = null
+		offerQueue.clear()
+		offerBusy = false
 		for (info in remote.values) {
 			emit { it.onTrackRemoved(info) }
 		}
