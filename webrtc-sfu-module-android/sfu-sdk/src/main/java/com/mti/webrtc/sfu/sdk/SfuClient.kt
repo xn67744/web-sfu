@@ -76,6 +76,8 @@ class SfuClient(private val options: SfuOptions) {
 	private val subCandidates = CopyOnWriteArrayList<IceCandidate>()
 	@Volatile private var closed = false
 	private var reconnectDelayMs = 1000L
+	private var reconnectTask: Runnable? = null
+	private var reconnecting = false
 	private var keepAlive: Runnable? = null
 	private val pubLock = Any()
 	private val subLock = Any()
@@ -116,6 +118,7 @@ class SfuClient(private val options: SfuOptions) {
 
 	fun leave(onDone: (() -> Unit)? = null) {
 		closed = true
+		cancelReconnect()
 		request("leave", JSONObject()) {
 			stopKeepAlive()
 			closePeerConnections()
@@ -222,14 +225,22 @@ class SfuClient(private val options: SfuOptions) {
 	}
 
 	private fun openSocket(onDone: (Result<Unit>) -> Unit) {
+		ws?.cancel()
 		val req = Request.Builder().url(options.url).build()
+		var settled = false
+		val settle: (Result<Unit>) -> Unit = { r ->
+			if (!settled) {
+				settled = true
+				onDone(r)
+			}
+		}
 		ws = http.newWebSocket(req, object : WebSocketListener() {
 			override fun onOpen(webSocket: WebSocket, response: Response) {
-				main.post { onDone(Result.success(Unit)) }
+				main.post { if (ws === webSocket) settle(Result.success(Unit)) }
 			}
 
 			override fun onMessage(webSocket: WebSocket, text: String) {
-				onMessage(text)
+				if (ws === webSocket) onMessage(text)
 			}
 
 			override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -237,15 +248,18 @@ class SfuClient(private val options: SfuOptions) {
 				val reason = t.message ?: "WebSocket failed"
 				main.post {
 					if (ws === webSocket) {
+						settle(Result.failure(SfuError("NETWORK", reason)))
 						onSocketClosed(reason)
-						onDone(Result.failure(SfuError("NETWORK", reason)))
 					}
 				}
 			}
 
 			override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-				if (ws === webSocket) {
-					main.post { onSocketClosed(reason.ifBlank { null }) }
+				main.post {
+					if (ws === webSocket) {
+						settle(Result.failure(SfuError("NETWORK", "WebSocket closed")))
+						onSocketClosed(reason.ifBlank { null })
+					}
 				}
 			}
 		})
@@ -257,15 +271,31 @@ class SfuClient(private val options: SfuOptions) {
 		pending.clear()
 		if (closed) return
 		emit { it.onDisconnected(reason) }
-		if (options.reconnect) {
-			main.postDelayed({ reconnect() }, reconnectDelayMs)
+		scheduleReconnect()
+	}
+
+	/** One reconnect loop at a time: a failed attempt and its socket close must not start two. */
+	private fun scheduleReconnect() {
+		if (!options.reconnect || closed || reconnecting || reconnectTask != null) return
+		val task = Runnable {
+			reconnectTask = null
+			reconnect()
 		}
+		reconnectTask = task
+		main.postDelayed(task, reconnectDelayMs)
+	}
+
+	private fun cancelReconnect() {
+		reconnectTask?.let { main.removeCallbacks(it) }
+		reconnectTask = null
 	}
 
 	private fun reconnect() {
-		if (closed) return
+		if (closed || reconnecting) return
+		reconnecting = true
 		closePeerConnections()
 		connect { result ->
+			reconnecting = false
 			result.onSuccess {
 				reconnectDelayMs = 1000L
 				val snapshot = published.entries.map { it.key to it.value.source }
@@ -275,9 +305,10 @@ class SfuClient(private val options: SfuOptions) {
 				}
 				emit { it.onReconnected() }
 			}.onFailure {
+				if (closed) return@onFailure
 				reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(15_000L)
 				Log.w(TAG, "reconnect failed, retry in ${reconnectDelayMs}ms", it)
-				main.postDelayed({ reconnect() }, reconnectDelayMs)
+				scheduleReconnect()
 			}
 		}
 	}
@@ -312,6 +343,7 @@ class SfuClient(private val options: SfuOptions) {
 			"iceRestart" -> main.post { negotiatePublisher(true) {} }
 			"kicked" -> {
 				closed = true
+				main.post { cancelReconnect() }
 				emit { it.onKicked(data) }
 			}
 			"sipState" -> emit { it.onSipState(data); it.onEvent(method, data) }
@@ -503,7 +535,10 @@ class SfuClient(private val options: SfuOptions) {
 		}
 		for ((mid, old) in remote.toMap()) {
 			val now = next[mid]
-			if (now == null || now.optString("trackId") != (old.trackId ?: "")) {
+			// A peer that rejoins under the same id republishes the same track ids; createdAt tells them apart.
+			if (now == null || now.optString("trackId") != (old.trackId ?: "")
+				|| now.optLong("createdAt") != ((old.raw["createdAt"] as? Number)?.toLong() ?: 0L)
+			) {
 				remote.remove(mid)
 				emit { it.onTrackRemoved(old) }
 			}

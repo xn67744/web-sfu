@@ -108,10 +108,15 @@ public class RoomManager {
 				if (peers.putIfAbsent(id, peer) != null) {
 					throw SfuException.conflict("peer id in use: " + id);
 				}
+				boolean firstInRoom = room.peers().isEmpty();
 				room.addPeer(peer);
-				LOG.info("[{}] joined room {} as {} ({} peers)", id, roomId, kind, room.peers().size());
+				LOG.info("[{}] joined room {} as {} ({} peers{})", id, roomId, kind, room.peers().size(),
+						firstInRoom ? ", host" : "");
 				room.broadcast("peerJoined", Map.of("peerId", id, "name", peer.name(), "kind", kind.name(),
 						"joinedAt", peer.joinedAt(), "metadata", peer.metadata()), id);
+				if (firstInRoom) {
+					room.broadcast("hostChanged", Map.of("hostPeerId", id, "fromPeerId", id), id);
+				}
 				if (subscribe) {
 					List<TrackForwarder> existing = new ArrayList<>(room.tracks());
 					peer.executor().execute(() -> {
@@ -141,7 +146,9 @@ public class RoomManager {
 		for (TrackForwarder f : peer.publishedTracks()) {
 			room.unpublishTrack(f);
 		}
+		boolean wasHost;
 		synchronized (room) {
+			wasHost = peer.id().equals(room.hostPeerId());
 			room.removePeer(peer);
 			if (room.isEmpty()) {
 				room.markClosed();
@@ -149,6 +156,9 @@ public class RoomManager {
 			}
 		}
 		room.broadcast("peerLeft", Map.of("peerId", peer.id(), "reason", reason), peer.id());
+		if (wasHost && !room.isClosed()) {
+			room.broadcast("hostChanged", Map.of("hostPeerId", "", "fromPeerId", peer.id()), null);
+		}
 		for (RoomEventListener l : listeners) {
 			safe(() -> l.onPeerLeft(room, peer));
 		}

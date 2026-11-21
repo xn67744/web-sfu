@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<string name="app_name">会议</string>
+	<string name="app_name">MTI 视频会议</string>
 	<string name="hint_ws">wss://192.168.0.118:5443/ws</string>
 	<string name="hint_room">test1</string>
 	<string name="hint_name">我</string>

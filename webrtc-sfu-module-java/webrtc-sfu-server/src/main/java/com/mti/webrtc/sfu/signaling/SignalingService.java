@@ -82,6 +82,7 @@ public class SignalingService {
 		handlers.put("snapshot", this::snapshot);
 		handlers.put("getStats", (c, p, d) -> stats.peerStats(p));
 		handlers.put("getRoom", (c, p, d) -> done(p.room().describe()));
+		handlers.put("setHost", this::setHost);
 		handlers.put("message", this::message);
 		handlers.put("kick", this::kick);
 		handlers.put("leave", (c, p, d) -> {
@@ -316,6 +317,13 @@ public class SignalingService {
 		manager.leave(target, "kicked");
 		target.transport().close("kicked");
 		return done(Map.of());
+	}
+
+	/** Current host transfers the seat, or anyone claims it when vacant. */
+	private CompletableFuture<?> setHost(WsConnection c, Peer peer, JsonNode d) {
+		String next = required(d, "peerId");
+		String host = peer.room().setHost(peer.id(), next);
+		return done(Map.of("hostPeerId", host));
 	}
 
 	// ---- helpers ----

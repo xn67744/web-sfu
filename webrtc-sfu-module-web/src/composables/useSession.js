@@ -63,6 +63,8 @@ export const session = reactive({
   statusKind: '',
   roomId: '',
   peerId: '',
+  /** Room host: creator by default; only the current host can transfer. Also used as cinema host. */
+  hostPeerId: '',
   features: {},
   permissions: [],
   recording: false,
@@ -86,12 +88,14 @@ export const session = reactive({
   /** Hidden audio-only streams for translated speech (not shown as video tiles). */
   translationAudios: [],
   blurBusy: false,
-  /** 影院模式：房主播片，成员默认关摄像头、共享语音 */
+  /** 影院模式：房主播片，成员默认关摄像头、共享语音；影院内不使用翻译 */
   cinema: {
     active: false,
     hostPeerId: '',
     /** @type {''|'file'|'stream'|'doc'} */
     playSource: '',
+    /** True while the current programme is paused; resume continues from the same position when possible. */
+    paused: false,
     movieUrl: '',
     movieName: '',
     ingestPeerId: '',
@@ -430,6 +434,9 @@ async function refreshPeers() {
   try {
     const room = await session.client.getRoom()
     session.peers = room.peers || []
+    if (room.hostPeerId !== undefined && room.hostPeerId !== null) {
+      applyHostPeerId(room.hostPeerId)
+    }
     if (room.activeSpeaker) {
       session.activeSpeaker = room.activeSpeaker
     }
@@ -437,6 +444,14 @@ async function refreshPeers() {
   }
   catch (e) {
     // The room is going away with the socket.
+  }
+}
+
+function applyHostPeerId(hostPeerId) {
+  const next = hostPeerId || ''
+  session.hostPeerId = next
+  if (session.cinema.active) {
+    session.cinema.hostPeerId = next
   }
 }
 
@@ -494,9 +509,36 @@ function bindClient(client) {
   client.on('peerLeft', p => {
     note(peerName(p.peerId) + ' 离开了' + (p.reason ? '（' + p.reason + '）' : ''), true)
     refreshPeers()
-    if (session.cinema.active && p.peerId === session.cinema.hostPeerId) {
+    if (session.cinema.active && p.peerId === cinemaHostPeerId()) {
       applyCinemaExit(false).catch(() => {})
       note('房主已离开，影院模式结束', true)
+    }
+  })
+  client.on('hostChanged', h => {
+    const wasHost = session.peerId && session.hostPeerId === session.peerId
+    applyHostPeerId(h.hostPeerId)
+    const nowHost = session.peerId && session.hostPeerId === session.peerId
+    if (h.hostPeerId && !(wasHost && nowHost)) {
+      note(nowHost
+        ? '你已成为房主'
+        : ('房主已交给 ' + peerName(h.hostPeerId)), true)
+    }
+    else if (!h.hostPeerId && wasHost) {
+      note('房主席位空缺', true)
+    }
+    if (session.cinema.active) {
+      if (!h.hostPeerId) {
+        applyCinemaExit(true).catch(() => {})
+        note('房主已离开，影院模式结束', true)
+      }
+      else if (wasHost && !nowHost) {
+        stopCinemaPlaybackLocal().catch(() => {})
+        applyAudienceCameraPolicy().catch(() => {})
+        broadcastCinemaState('sync').catch(() => {})
+      }
+      else if (!wasHost && nowHost) {
+        restoreAudienceCamera().catch(() => {})
+      }
     }
   })
   client.on('trackPublished', () => refreshPeers())
@@ -518,6 +560,9 @@ function bindClient(client) {
     note(peerName(m.from) + '：' + text, false)
   })
   client.on('translation', m => {
+    if (session.cinema.active) {
+      return
+    }
     const slot = session.translation[m.peerId]
     if (slot) {
       slot.caption = m.text || ''
@@ -659,18 +704,20 @@ export async function join() {
       room,
       name,
       token: (session.settings.token || '').trim() || undefined,
-      peerId: localStorage.getItem(PEER_KEY) || undefined
+      // Per tab: a shared id would make a second tab replace (kick) the first one.
+      peerId: sessionStorage.getItem(PEER_KEY) || undefined
     })
     bindClient(client)
     session.client = client
     const info = await client.connect()
-    localStorage.setItem(PEER_KEY, info.peerId)
+    sessionStorage.setItem(PEER_KEY, info.peerId)
     session.peerId = info.peerId
     session.roomId = (info.room && info.room.roomId) || room
     session.features = info.features || {}
     session.permissions = info.permissions || []
     session.recording = !!info.recording
     session.peers = (info.room && info.room.peers) || []
+    applyHostPeerId((info.room && info.room.hostPeerId) || '')
     session.joined = true
     if (session.settings.layout === 'cinema') {
       session.settings.layout = 'speaker'
@@ -733,16 +780,19 @@ function teardownMedia() {
   session.activeSpeaker = null
   session.recordingPeers = {}
   session.blurBusy = false
+  session.hostPeerId = ''
   session.cinema.active = false
   session.cinema.hostPeerId = ''
   session.cinema.openedAt = 0
   session.cinema.playSource = ''
+  session.cinema.paused = false
   session.cinema.movieUrl = ''
   session.cinema.movieName = ''
   session.cinema.ingestPeerId = ''
   session.cinema.moviePeerId = ''
   session.cinema.panelCollapsed = false
   session.cinema.camWasOn = false
+  wakeDocumentPause()
   haltDocumentReading()
   clearDocumentState()
   if (cinemaFileStream) {
@@ -785,6 +835,9 @@ export async function setTranslation(peerId, sourceLang) {
   if (!session.client) {
     return
   }
+  if (session.cinema.active && sourceLang) {
+    throw new Error('影院模式不支持翻译，请先结束影院')
+  }
   const off = !sourceLang
   const targetLang = sourceLang === 'zh' ? 'en' : 'zh'
   await session.client.request('setTranslation', off
@@ -804,6 +857,43 @@ export async function setTranslation(peerId, sourceLang) {
     setOriginalAudio(peerId, false)
   }
   session.playbackRev++
+}
+
+/** Turn off every live translation pipe (used when entering cinema). */
+async function clearAllTranslations() {
+  const ids = Object.keys(session.translation)
+  for (const peerId of ids) {
+    try {
+      await setTranslation(peerId, '')
+    }
+    catch (e) {
+      delete session.translation[peerId]
+      setOriginalAudio(peerId, true)
+    }
+  }
+  session.playbackRev++
+}
+
+/**
+ * Transfer room host to another member. Only the current host can do this
+ * (or anyone may claim the seat when it is vacant).
+ */
+export async function transferHost(peerId) {
+  if (!session.client || !peerId) {
+    return
+  }
+  if (peerId === session.peerId && session.hostPeerId === session.peerId) {
+    return
+  }
+  const target = session.peers.find(p => p.peerId === peerId)
+  if (!target || target.kind === 'INGEST' || target.kind === 'SIP') {
+    throw new Error('只能把房主交给房间里的普通成员')
+  }
+  if (session.hostPeerId && session.hostPeerId !== session.peerId) {
+    throw new Error('只有当前房主可以指定下一位房主')
+  }
+  const res = await session.client.request('setHost', { peerId })
+  applyHostPeerId((res && res.hostPeerId) || peerId)
 }
 
 export async function leave() {
@@ -1068,16 +1158,13 @@ function isCinemaPayload(data) {
   return !!(data && typeof data === 'object' && data.__cinema__)
 }
 
-/** 影院房主是房间里最早进来的成员，不是后点「影院」的那个人。 */
+/** Cinema host is the room host (creator by default, or whoever the previous host designated). */
 export function cinemaHostPeerId() {
-  const people = session.peers.filter(p => p && p.kind !== 'INGEST' && p.kind !== 'SIP')
-  const ranked = people.filter(p => Number(p.joinedAt) > 0)
-  if (ranked.length) {
-    ranked.sort((a, b) => Number(a.joinedAt) - Number(b.joinedAt)
-      || String(a.peerId).localeCompare(String(b.peerId)))
-    return ranked[0].peerId
-  }
-  return session.cinema.hostPeerId || session.peerId || ''
+  return session.hostPeerId || session.cinema.hostPeerId || ''
+}
+
+export function isRoomHost() {
+  return !!(session.peerId && session.hostPeerId && session.hostPeerId === session.peerId)
 }
 
 export function isCinemaHost() {
@@ -1087,8 +1174,12 @@ export function isCinemaHost() {
   return cinemaHostPeerId() === session.peerId
 }
 
+/** Host (or vacant seat claimer) can open cinema; others only watch after it starts. */
 export function canStartCinema() {
-  return can('ingest') || can('admin') || can('publish')
+  if (!(can('ingest') || can('admin') || can('publish'))) {
+    return false
+  }
+  return !session.hostPeerId || isRoomHost()
 }
 
 async function broadcastCinemaState(action) {
@@ -1100,6 +1191,7 @@ async function broadcastCinemaState(action) {
     action,
     hostPeerId: session.cinema.hostPeerId,
     playSource: session.cinema.playSource || '',
+    paused: !!session.cinema.paused,
     movieUrl: session.cinema.movieUrl || '',
     movieName: session.cinema.movieName || '',
     ingestPeerId: session.cinema.ingestPeerId || '',
@@ -1140,12 +1232,16 @@ async function restoreAudienceCamera() {
 
 async function applyCinemaEnter(hostPeerId, partial) {
   const p = partial || {}
+  await clearAllTranslations()
   session.cinema.active = true
-  const knowJoinOrder = session.peers.some(peer =>
-    Number(peer.joinedAt) > 0 && peer.kind !== 'INGEST' && peer.kind !== 'SIP')
-  session.cinema.hostPeerId = knowJoinOrder ? cinemaHostPeerId() : (hostPeerId || session.peerId)
+  const host = hostPeerId || session.hostPeerId || session.peerId || ''
+  session.cinema.hostPeerId = host
+  if (host) {
+    session.hostPeerId = host
+  }
   session.cinema.openedAt = Number(p.openedAt) || session.cinema.openedAt || 0
   session.cinema.playSource = p.playSource || ''
+  session.cinema.paused = !!p.paused
   session.cinema.movieUrl = p.movieUrl || ''
   session.cinema.movieName = p.movieName || ''
   session.cinema.ingestPeerId = p.ingestPeerId || ''
@@ -1175,12 +1271,14 @@ async function applyCinemaExit(restoreCam) {
   session.cinema.hostPeerId = ''
   session.cinema.openedAt = 0
   session.cinema.playSource = ''
+  session.cinema.paused = false
   session.cinema.movieUrl = ''
   session.cinema.movieName = ''
   session.cinema.ingestPeerId = ''
   session.cinema.moviePeerId = ''
   clearDocumentState()
   session.cinema.panelCollapsed = false
+  wakeDocumentPause()
   if (session.settings.layout === 'cinema') {
     session.settings.layout = 'speaker'
     persist()
@@ -1248,6 +1346,7 @@ async function handleCinemaMessage(from, data) {
   }
   if (action === 'play') {
     session.cinema.playSource = data.playSource || ''
+    session.cinema.paused = !!data.paused
     session.cinema.movieUrl = data.movieUrl || ''
     session.cinema.movieName = data.movieName || ''
     session.cinema.ingestPeerId = data.ingestPeerId || ''
@@ -1275,6 +1374,12 @@ async function handleCinemaMessage(from, data) {
     note((data.playSource === 'doc' ? '开始朗读：' : '开始播放：')
       + (session.cinema.movieName || session.cinema.movieUrl || '影片'), true)
     await applyAudienceCameraPolicy()
+    session.playbackRev++
+    return
+  }
+  if (action === 'pause' || action === 'resume') {
+    applyCinemaPaused(action === 'pause', false)
+    note(action === 'pause' ? '房主已暂停放映' : '房主继续放映', true)
     return
   }
   if (action === 'docAt') {
@@ -1283,7 +1388,7 @@ async function handleCinemaMessage(from, data) {
     const due = Math.max(Date.now() + 220, docCursorDue + 30)
     docCursorDue = due
     setTimeout(() => {
-      if (session.cinema.playSource !== 'doc' || !session.cinema.active) {
+      if (session.cinema.playSource !== 'doc' || !session.cinema.active || session.cinema.paused) {
         return
       }
       if (index >= (session.cinema.docIndex || 0)) {
@@ -1295,12 +1400,14 @@ async function handleCinemaMessage(from, data) {
   }
   if (action === 'stop') {
     session.cinema.playSource = ''
+    session.cinema.paused = false
     session.cinema.movieUrl = ''
     session.cinema.movieName = ''
     session.cinema.ingestPeerId = ''
     session.cinema.moviePeerId = ''
     clearDocumentState()
     note('已停止播放', true)
+    session.playbackRev++
     return
   }
   if (action === 'exit') {
@@ -1310,10 +1417,70 @@ async function handleCinemaMessage(from, data) {
 }
 
 let docCursorDue = 0
+/** Resolvers waiting while document reading is paused. */
+let docPauseWaiters = []
+
+function wakeDocumentPause() {
+  const waiters = docPauseWaiters
+  docPauseWaiters = []
+  for (const resolve of waiters) {
+    resolve()
+  }
+}
+
+function waitIfDocumentPaused() {
+  if (!session.cinema.paused) {
+    return Promise.resolve()
+  }
+  return new Promise(resolve => {
+    docPauseWaiters.push(resolve)
+  })
+}
+
+/**
+ * Apply pause/resume for the current programme.
+ * @param {boolean} paused
+ * @param {boolean} asHost when true, drive the local source (file / AudioContext)
+ */
+function applyCinemaPaused(paused, asHost) {
+  session.cinema.paused = !!paused
+  if (asHost) {
+    if (session.cinema.playSource === 'file' && cinemaFileVideo) {
+      if (paused) {
+        cinemaFileVideo.pause()
+      }
+      else {
+        cinemaFileVideo.play().catch(() => {})
+      }
+    }
+    if (session.cinema.playSource === 'doc' && docAudioCtx) {
+      if (paused) {
+        docAudioCtx.suspend().catch(() => {})
+      }
+      else {
+        docAudioCtx.resume().catch(() => {})
+        wakeDocumentPause()
+      }
+    }
+  }
+  else if (!paused) {
+    wakeDocumentPause()
+  }
+  if (session.cinema.playSource === 'doc') {
+    if (paused && session.cinema.docStatus && !String(session.cinema.docStatus).includes('已暂停')) {
+      session.cinema.docStatus = '已暂停'
+    }
+    else if (!paused && session.cinema.docStatus === '已暂停') {
+      session.cinema.docStatus = '正在朗读'
+    }
+  }
+  session.playbackRev++
+}
 
 function haltDocumentReading() {
   docToken++
   docCursorDue = 0
+  wakeDocumentPause()
   if (docTimer) {
     clearInterval(docTimer)
   }
@@ -1344,6 +1511,8 @@ function clearDocumentState() {
 }
 
 async function stopCinemaPlaybackLocal() {
+  session.cinema.paused = false
+  wakeDocumentPause()
   haltDocumentReading()
   clearDocumentState()
   if (session.cinema.ingestPeerId) {
@@ -1384,7 +1553,7 @@ async function stopCinemaPlaybackLocal() {
   removeTile('local-cinema')
 }
 
-/** 开启影院。房主是当前房间里最早进入的成员。 */
+/** 开启影院。房主是房间创建者，或由上一任房主指定的人。 */
 export async function enterCinemaMode() {
   if (!session.joined) {
     return
@@ -1395,11 +1564,18 @@ export async function enterCinemaMode() {
     return
   }
   if (!canStartCinema()) {
-    throw new Error('当前权限无法开启影院模式')
+    throw new Error(session.hostPeerId
+      ? '只有房主可以开启影院模式'
+      : '当前权限无法开启影院模式')
   }
-  const host = cinemaHostPeerId()
+  if (!session.hostPeerId) {
+    await transferHost(session.peerId)
+  }
+  const host = session.hostPeerId || session.peerId
   await applyCinemaEnter(host, { openedAt: Date.now() })
-  note(host === session.peerId ? '你是房主，可以在下方播放或朗读' : '已进入影院，房主是最早进入房间的人', true)
+  note(host === session.peerId
+    ? '你是房主，可以在下方播放或朗读，也可把房主交给其他人'
+    : ('已进入影院，房主：' + peerName(host)), true)
   await broadcastCinemaState('enter')
 }
 
@@ -1417,6 +1593,20 @@ export async function exitCinemaMode() {
 
 export function setCinemaPanelCollapsed(collapsed) {
   session.cinema.panelCollapsed = !!collapsed
+}
+
+/** Host pauses or resumes the current cinema programme; audience follows via signaling. */
+export async function toggleCinemaPause() {
+  if (!isCinemaHost()) {
+    throw new Error('只有房主可以暂停或继续放映')
+  }
+  if (!session.cinema.playSource) {
+    throw new Error('当前没有正在放映的内容')
+  }
+  const next = !session.cinema.paused
+  applyCinemaPaused(next, true)
+  await broadcastCinemaState(next ? 'pause' : 'resume')
+  note(next ? '已暂停，可随时继续' : '已继续放映', true)
 }
 
 /**
@@ -1487,6 +1677,7 @@ export async function startCinemaLocalFile(file) {
   })
 
   session.cinema.playSource = 'file'
+  session.cinema.paused = false
   session.cinema.movieUrl = file.name || 'local'
   session.cinema.movieName = file.name || '本地影片'
   session.cinema.ingestPeerId = ''
@@ -1514,6 +1705,7 @@ export async function startCinemaStream(url) {
   const result = await session.client.startIngest(value, value.split(/[\\/]/).pop() || 'movie', true)
   const ingestPeerId = (result && (result.peerId || result.id)) || ''
   session.cinema.playSource = 'stream'
+  session.cinema.paused = false
   session.cinema.movieUrl = value
   session.cinema.movieName = value.split(/[\\/]/).pop() || value
   session.cinema.ingestPeerId = ingestPeerId
@@ -1577,6 +1769,7 @@ export async function startCinemaDocument(file) {
   }
 
   session.cinema.playSource = 'doc'
+  session.cinema.paused = false
   session.cinema.movieUrl = ''
   session.cinema.movieName = file.name || '文档'
   session.cinema.docName = file.name || '文档'
@@ -1665,6 +1858,11 @@ async function readDocumentStream(text, token, ctx, dest, windows, progress, tru
       reader.cancel().catch(() => {})
       return published
     }
+    await waitIfDocumentPaused()
+    if (token !== docToken || !docAudioCtx) {
+      reader.cancel().catch(() => {})
+      return published
+    }
     const got = await reader.read()
     if (got.done) {
       break
@@ -1677,6 +1875,11 @@ async function readDocumentStream(text, token, ctx, dest, windows, progress, tru
       nl = buf.indexOf('\n')
       if (!line) {
         continue
+      }
+      await waitIfDocumentPaused()
+      if (token !== docToken || !docAudioCtx) {
+        reader.cancel().catch(() => {})
+        return published
       }
       const msg = JSON.parse(line)
       if (msg.type === 'error') {
@@ -1693,7 +1896,7 @@ async function readDocumentStream(text, token, ctx, dest, windows, progress, tru
       if (audioBuf.duration <= 0) {
         continue
       }
-      if (ctx.state === 'suspended') {
+      if (ctx.state === 'suspended' && !session.cinema.paused) {
         await ctx.resume()
       }
       const node = ctx.createBufferSource()
@@ -1822,7 +2025,7 @@ function startDocumentClock(token, windows, total, progress) {
     clearInterval(docTimer)
   }
   docTimer = setInterval(() => {
-    if (token !== docToken || !docAudioCtx) {
+    if (token !== docToken || !docAudioCtx || session.cinema.paused) {
       return
     }
     const now = docAudioCtx.currentTime
@@ -1918,6 +2121,7 @@ export async function stopCinemaMovie() {
   }
   await stopCinemaPlaybackLocal()
   session.cinema.playSource = ''
+  session.cinema.paused = false
   session.cinema.movieUrl = ''
   session.cinema.movieName = ''
   session.cinema.ingestPeerId = ''
@@ -2008,13 +2212,13 @@ export function remoteAudioSources() {
   const live = new Set()
   const out = []
   void session.playbackRev
-  // 译文只在这个人被选中时播放。原声由对方的画面元素播放，避免两路叠在一起。
+  // 译文只在非影院、且选中对方语言时播放。影院模式一律原声。
   for (const extra of session.translationAudios) {
     const stream = extra.stream
     if (!stream) {
       continue
     }
-    const on = !!session.translation[extra.peerId]
+    const on = !session.cinema.active && !!session.translation[extra.peerId]
     for (const track of stream.getAudioTracks()) {
       if (track.readyState === 'ended') {
         continue
@@ -2043,7 +2247,7 @@ export function remoteAudioSources() {
     if (tile.local || !tile.stream) {
       continue
     }
-    const original = !session.translation[tile.peerId]
+    const original = session.cinema.active || !session.translation[tile.peerId]
     const cinemaTile = (tile.streamId && String(tile.streamId).endsWith('-cinema'))
       || tile.tracks.some(x => x.source && String(x.source).startsWith('cinema'))
     const liveVideo = tile.stream.getVideoTracks().some(t => t.readyState !== 'ended')
@@ -2051,7 +2255,10 @@ export function remoteAudioSources() {
       if (track.readyState === 'ended') {
         continue
       }
-      const play = cinemaTile || original
+      // Cinema pause mutes the programme audio for every listener; mics stay on.
+      const play = cinemaTile
+        ? !(session.cinema.active && session.cinema.paused)
+        : original
       track.enabled = play
       // Audio-only peers (a SIP call has no camera) do not play through a <video>.
       if (liveVideo || !play) {

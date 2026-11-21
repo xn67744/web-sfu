@@ -1,12 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 	<style name="Theme.MtiSfu" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-		<item name="colorPrimary">#1F6FEB</item>
-		<item name="colorPrimaryVariant">#1158C7</item>
+		<item name="colorPrimary">#4C8DFF</item>
+		<item name="colorPrimaryVariant">#2F6FE0</item>
 		<item name="colorOnPrimary">#FFFFFF</item>
-		<item name="android:statusBarColor">#0E141B</item>
-		<item name="android:navigationBarColor">#0E141B</item>
-		<item name="android:windowBackground">#0E141B</item>
-		<item name="android:textColor">#E7EEF6</item>
+		<item name="colorAccent">#4C8DFF</item>
+		<item name="android:statusBarColor">#0A0E13</item>
+		<item name="android:navigationBarColor">#0A0E13</item>
+		<item name="android:windowBackground">#0A0E13</item>
+		<item name="android:textColor">#E9EEF4</item>
+	</style>
+
+	<style name="DockItem">
+		<item name="android:layout_width">0dp</item>
+		<item name="android:layout_height">wrap_content</item>
+		<item name="android:layout_weight">1</item>
+		<item name="android:gravity">center_horizontal</item>
+		<item name="android:orientation">vertical</item>
+	</style>
+
+	<style name="DockButton">
+		<item name="android:layout_width">52dp</item>
+		<item name="android:layout_height">52dp</item>
+		<item name="android:background">@drawable/bg_dock_btn</item>
+		<item name="android:scaleType">center</item>
+		<item name="android:focusable">true</item>
+	</style>
+
+	<style name="DockLabel">
+		<item name="android:layout_width">wrap_content</item>
+		<item name="android:layout_height">wrap_content</item>
+		<item name="android:layout_marginTop">5dp</item>
+		<item name="android:textColor">#B3FFFFFF</item>
+		<item name="android:textSize">11sp</item>
+	</style>
+
+	<style name="MenuRow">
+		<item name="android:layout_width">match_parent</item>
+		<item name="android:layout_height">52dp</item>
+		<item name="android:background">@drawable/bg_row</item>
+		<item name="android:clickable">true</item>
+		<item name="android:focusable">true</item>
+		<item name="android:drawablePadding">14dp</item>
+		<item name="android:gravity">center_vertical</item>
+		<item name="android:paddingStart">14dp</item>
+		<item name="android:paddingEnd">14dp</item>
+		<item name="android:textColor">#FFFFFF</item>
+		<item name="android:textSize">15sp</item>
 	</style>
 </resources>

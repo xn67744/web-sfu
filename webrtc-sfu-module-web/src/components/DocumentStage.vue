@@ -49,6 +49,9 @@ const readingStream = computed(() => {
 })
 
 const statusLabel = computed(() => {
+  if (session.cinema.paused) {
+    return '已暂停'
+  }
   if (session.cinema.docStatus) {
     return session.cinema.docStatus
   }
@@ -81,16 +84,24 @@ function bindAudio() {
   if (node.srcObject !== stream) {
     node.srcObject = stream
   }
-  node.muted = false
-  node.volume = 1
+  const paused = !!session.cinema.paused
+  node.muted = paused
+  node.volume = paused ? 0 : 1
   const speaker = session.settings.speakerId
   if (speaker && node.setSinkId) {
     node.setSinkId(speaker).catch(() => {})
   }
-  node.play().catch(() => {})
+  if (paused) {
+    node.pause()
+  }
+  else {
+    node.play().catch(() => {})
+  }
 }
 
 onMounted(bindAudio)
 watch(readingStream, bindAudio)
 watch(() => session.settings.speakerId, bindAudio)
+watch(() => session.cinema.paused, bindAudio)
+watch(() => session.playbackRev, bindAudio)
 </script>

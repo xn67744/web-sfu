@@ -3,38 +3,67 @@
 	xmlns:app="http://schemas.android.com/apk/res-auto"
 	android:layout_width="match_parent"
 	android:layout_height="match_parent"
+	android:background="#0A0E13"
 	android:fillViewport="true">
 
 	<LinearLayout
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
 		android:orientation="vertical"
-		android:padding="24dp">
+		android:paddingStart="24dp"
+		android:paddingTop="20dp"
+		android:paddingEnd="24dp"
+		android:paddingBottom="28dp">
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:gravity="center_vertical"
+			android:orientation="horizontal">
+
+			<ImageView
+				android:layout_width="40dp"
+				android:layout_height="40dp"
+				android:contentDescription="@string/app_name"
+				android:src="@drawable/logo" />
+
+			<TextView
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:layout_marginStart="10dp"
+				android:text="@string/app_name"
+				android:textColor="#FFFFFF"
+				android:textSize="16sp"
+				android:textStyle="bold" />
+		</LinearLayout>
 
 		<TextView
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:layout_marginTop="28dp"
-			android:text="会议"
+			android:layout_marginTop="36dp"
+			android:lineSpacingMultiplier="1.1"
+			android:text="随时开会，\n一起看片。"
 			android:textColor="#FFFFFF"
-			android:textSize="32sp"
+			android:textSize="34sp"
 			android:textStyle="bold" />
 
 		<TextView
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:layout_marginTop="6dp"
+			android:layout_marginTop="10dp"
 			android:layout_marginBottom="24dp"
-			android:text="填写服务器和身份，进入房间后看整屏画面"
-			android:textColor="#9AABBC"
+			android:text="会议模式看所有人，影院模式由房主放映，大家语音共享"
+			android:textColor="#84909F"
 			android:textSize="14sp" />
 
 		<com.google.android.material.card.MaterialCardView
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			app:cardBackgroundColor="#171D25"
-			app:cardCornerRadius="16dp"
-			app:cardElevation="0dp">
+			app:cardBackgroundColor="#11171E"
+			app:cardCornerRadius="20dp"
+			app:cardElevation="0dp"
+			app:strokeColor="#1AFFFFFF"
+			app:strokeWidth="1dp">
 
 			<LinearLayout
 				android:layout_width="match_parent"
@@ -43,24 +72,14 @@
 				android:padding="16dp">
 
 				<com.google.android.material.textfield.TextInputLayout
+					style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:hint="服务器地址"
-					app:hintTextColor="#9AABBC">
-					<com.google.android.material.textfield.TextInputEditText
-						android:id="@+id/inputUrl"
-						android:layout_width="match_parent"
-						android:layout_height="wrap_content"
-						android:inputType="textUri"
-						android:text="@string/hint_ws"
-						android:textColor="#FFFFFF" />
-				</com.google.android.material.textfield.TextInputLayout>
-
-				<com.google.android.material.textfield.TextInputLayout
-					android:layout_width="match_parent"
-					android:layout_height="wrap_content"
-					android:layout_marginTop="8dp"
-					android:hint="房间号">
+					android:hint="房间号"
+					app:boxCornerRadiusBottomEnd="12dp"
+					app:boxCornerRadiusBottomStart="12dp"
+					app:boxCornerRadiusTopEnd="12dp"
+					app:boxCornerRadiusTopStart="12dp">
 					<com.google.android.material.textfield.TextInputEditText
 						android:id="@+id/inputRoom"
 						android:layout_width="match_parent"
@@ -71,10 +90,15 @@
 				</com.google.android.material.textfield.TextInputLayout>
 
 				<com.google.android.material.textfield.TextInputLayout
+					style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:layout_marginTop="8dp"
-					android:hint="显示名称">
+					android:layout_marginTop="10dp"
+					android:hint="显示名称"
+					app:boxCornerRadiusBottomEnd="12dp"
+					app:boxCornerRadiusBottomStart="12dp"
+					app:boxCornerRadiusTopEnd="12dp"
+					app:boxCornerRadiusTopStart="12dp">
 					<com.google.android.material.textfield.TextInputEditText
 						android:id="@+id/inputName"
 						android:layout_width="match_parent"
@@ -84,11 +108,43 @@
 						android:textColor="#FFFFFF" />
 				</com.google.android.material.textfield.TextInputLayout>
 
-				<com.google.android.material.textfield.TextInputLayout
+				<TextView
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:layout_marginTop="8dp"
-					android:hint="SIP 号码（可选）">
+					android:layout_marginTop="18dp"
+					android:text="连接设置"
+					android:textColor="#84909F"
+					android:textSize="12sp" />
+
+				<com.google.android.material.textfield.TextInputLayout
+					style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="6dp"
+					android:hint="服务器地址"
+					app:boxCornerRadiusBottomEnd="12dp"
+					app:boxCornerRadiusBottomStart="12dp"
+					app:boxCornerRadiusTopEnd="12dp"
+					app:boxCornerRadiusTopStart="12dp">
+					<com.google.android.material.textfield.TextInputEditText
+						android:id="@+id/inputUrl"
+						android:layout_width="match_parent"
+						android:layout_height="wrap_content"
+						android:inputType="textUri"
+						android:text="@string/hint_ws"
+						android:textColor="#FFFFFF" />
+				</com.google.android.material.textfield.TextInputLayout>
+
+				<com.google.android.material.textfield.TextInputLayout
+					style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="10dp"
+					android:hint="SIP 号码（可选）"
+					app:boxCornerRadiusBottomEnd="12dp"
+					app:boxCornerRadiusBottomStart="12dp"
+					app:boxCornerRadiusTopEnd="12dp"
+					app:boxCornerRadiusTopStart="12dp">
 					<com.google.android.material.textfield.TextInputEditText
 						android:id="@+id/inputSip"
 						android:layout_width="match_parent"
@@ -106,14 +162,17 @@
 			android:layout_height="56dp"
 			android:layout_marginTop="20dp"
 			android:text="加入房间"
-			android:textSize="16sp" />
+			android:textSize="16sp"
+			android:textStyle="bold"
+			app:cornerRadius="14dp" />
 
 		<TextView
 			android:id="@+id/txtStatus"
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
 			android:layout_marginTop="12dp"
-			android:textColor="#9AABBC"
+			android:gravity="center"
+			android:textColor="#84909F"
 			android:textSize="13sp" />
 	</LinearLayout>
 </ScrollView>

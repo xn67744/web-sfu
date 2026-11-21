@@ -58,6 +58,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	private var displayName = "我"
 	private var sipNumber = ""
 	private var lastSipPeerId: String? = null
+	/** Room host from server: creator by default, or transferred by previous host. */
+	private var roomHostPeerId = ""
 	private val ui = Handler(Looper.getMainLooper())
 	private val remoteVideos = LinkedHashMap<String, RemoteTrackInfo>()
 	private val members = LinkedHashMap<String, Member>()
@@ -69,6 +71,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		var active = false
 		var hostPeerId = ""
 		var playSource = ""
+		var paused = false
 		var movieName = ""
 		var ingestPeerId = ""
 		var moviePeerId = ""
@@ -76,6 +79,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		var docIndex = 0
 		var docLen = 0
 	}
+
+	private fun cinemaHostId(): String = roomHostPeerId.ifEmpty { cinema.hostPeerId }
 
 	private val permissionLauncher = registerForActivityResult(
 		ActivityResultContracts.RequestMultiplePermissions()
@@ -101,9 +106,19 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		egl = WebRtcFactory.eglBase
 		binding.stage.init(egl!!.eglBaseContext, null)
 		binding.stage.setMirror(false)
+		binding.pip.init(egl!!.eglBaseContext, null)
+		binding.pipBox.clipToOutline = true
 
+		binding.btnMic.setOnClickListener { toggleMic() }
+		binding.btnCam.setOnClickListener { toggleCam() }
 		binding.btnPeople.setOnClickListener { togglePeople() }
+		binding.btnPeopleCount.setOnClickListener { togglePeople() }
 		binding.btnMenu.setOnClickListener { toggleMenu() }
+		binding.pipBox.setOnClickListener {
+			userPinned = true
+			stageId = "local"
+			refreshStage()
+		}
 		binding.btnSwitchCamera.setOnClickListener { switchCamera() }
 		binding.btnSipCall.setOnClickListener { sipCall() }
 		binding.btnSipHangup.setOnClickListener { sipHangup() }
@@ -126,9 +141,12 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		val c = SfuClient(SfuOptions(url = url, room = room, name = displayName))
 		c.addListener(this)
 		client = c
-		binding.stageLabel.text = "正在加入…"
+		setStatus("正在加入…", STATUS_PENDING)
+		refreshMode()
+		refreshControls()
 		c.connect { result ->
 			result.onSuccess {
+				setStatus("已连接", STATUS_OK)
 				selfId = c.peerId.orEmpty()
 				readMembers(it.optJSONObject("room"))
 				refreshPeople()
@@ -142,7 +160,9 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	}
 
 	private fun readMembers(room: JSONObject?) {
-		val list = room?.optJSONArray("peers") ?: return
+		if (room == null) return
+		roomHostPeerId = room.optString("hostPeerId")
+		val list = room.optJSONArray("peers") ?: return
 		for (i in 0 until list.length()) {
 			val item = list.optJSONObject(i) ?: continue
 			val id = item.optString("peerId")
@@ -207,6 +227,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			return
 		}
 		published = true
+		refreshControls()
 		c.publish(tracks) { result ->
 			result.onSuccess { refreshStage() }
 				.onFailure {
@@ -215,6 +236,85 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 				}
 		}
 	}
+
+	private fun toggleMic() {
+		val track = localAudio
+		if (track == null) {
+			toast("没有可用的麦克风")
+			return
+		}
+		track.setEnabled(!track.enabled())
+		refreshControls()
+	}
+
+	private fun toggleCam() {
+		val track = localVideo
+		if (track == null) {
+			toast("没有可用的摄像头")
+			return
+		}
+		val on = !track.enabled()
+		track.setEnabled(on)
+		try {
+			if (on) videoCapturer?.startCapture(1280, 720, 30) else videoCapturer?.stopCapture()
+		} catch (_: Exception) {
+		}
+		refreshControls()
+		refreshStage()
+	}
+
+	private fun camOn() = localVideo?.enabled() == true
+
+	private fun refreshControls() {
+		val micOn = localAudio?.enabled() == true
+		val camOn = camOn()
+		binding.btnMic.setImageResource(if (micOn) R.drawable.ic_mic else R.drawable.ic_mic_off)
+		binding.btnMic.isActivated = !micOn
+		binding.labelMic.text = if (micOn) "静音" else "解除静音"
+		binding.btnCam.setImageResource(if (camOn) R.drawable.ic_cam else R.drawable.ic_cam_off)
+		binding.btnCam.isActivated = !camOn
+		binding.labelCam.text = if (camOn) "关闭视频" else "开启视频"
+	}
+
+	private fun setStatus(text: String, kind: Int) {
+		binding.statusText.text = text
+		val color = when (kind) {
+			STATUS_OK -> 0xFF2FD07F.toInt()
+			STATUS_BAD -> 0xFFF0A83A.toInt()
+			else -> 0xFF84909F.toInt()
+		}
+		binding.statusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(color)
+	}
+
+	/** Meeting and cinema get different accents so the mode is obvious at a glance. */
+	private fun refreshMode() {
+		val playing = cinema.active
+		val accent = if (playing) ACCENT_CINEMA else ACCENT_MEETING
+		binding.modeIcon.setImageResource(if (playing) R.drawable.ic_film else R.drawable.ic_grid)
+		binding.modeIcon.backgroundTintList = android.content.res.ColorStateList.valueOf(accent)
+		binding.modeIcon.imageTintList = android.content.res.ColorStateList.valueOf(if (playing) 0xFF1D1404.toInt() else Color.WHITE)
+		binding.modeLabel.text = when {
+			!playing -> "会议"
+			cinema.paused && cinema.playSource == "doc" -> "影院 · 朗读已暂停"
+			cinema.paused && cinema.playSource.isNotEmpty() -> "影院 · 已暂停"
+			cinema.playSource == "doc" -> "影院 · 文档朗读"
+			cinema.playSource.isNotEmpty() -> "影院 · 正在放映"
+			else -> "影院 · 等待放映"
+		}
+		binding.modeLabel.setTextColor(accent)
+		binding.dock.setBackgroundColor(if (playing) 0xF2050608.toInt() else 0xE60A0E13.toInt())
+		binding.roomRoot.setBackgroundColor(Color.BLACK)
+		binding.peopleCount.text = (members.size + 1).toString()
+	}
+
+	private fun avatarColor(key: String): Int {
+		var h = 0L
+		for (ch in key) h = (h * 31 + ch.code) and 0xFFFFFFFFL
+		val hue = ((h * 137.508) % 360).toFloat()
+		return Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.78f))
+	}
+
+	private fun initialOf(name: String): String = name.trim().take(1).uppercase().ifEmpty { "?" }
 
 	private fun switchCamera() {
 		val capturer = videoCapturer as? CameraVideoCapturer
@@ -270,37 +370,64 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		val open = binding.peoplePanel.visibility != View.VISIBLE
 		binding.peoplePanel.visibility = if (open) View.VISIBLE else View.GONE
 		binding.menuPanel.visibility = View.GONE
-		binding.btnPeople.text = if (open) "收起人员" else "人员"
-		binding.btnMenu.text = "功能"
-		if (open) refreshPeople()
+		binding.btnPeople.isSelected = open
+		binding.btnMenu.isSelected = false
+		if (open) {
+			refreshPeople()
+			binding.peopleList.getChildAt(0)?.requestFocus()
+		}
 	}
 
 	private fun toggleMenu() {
 		val open = binding.menuPanel.visibility != View.VISIBLE
 		binding.menuPanel.visibility = if (open) View.VISIBLE else View.GONE
 		binding.peoplePanel.visibility = View.GONE
-		binding.btnMenu.text = if (open) "收起功能" else "功能"
-		binding.btnPeople.text = "人员"
+		binding.btnMenu.isSelected = open
+		binding.btnPeople.isSelected = false
+		if (open) binding.btnSwitchCamera.requestFocus()
 	}
+
+	private class Row(val id: String, val name: String, val meta: String, val avatar: String, val color: Int)
 
 	private fun refreshPeople() {
 		binding.peopleList.removeAllViews()
-		val rows = ArrayList<Pair<String, String>>()
+		val rows = ArrayList<Row>()
 		if (cinema.active && cinema.playSource.isNotEmpty()) {
 			val title = cinema.movieName.ifEmpty { if (cinema.playSource == "doc") "阅读文档" else "影院画面" }
-			rows.add("cinema" to "$title    正在播放")
+			val meta = when {
+				cinema.paused -> "已暂停"
+				cinema.playSource == "doc" -> "文档朗读中"
+				else -> "正在放映"
+			}
+			rows.add(Row("cinema", title, meta, "影", ACCENT_CINEMA))
 		}
-		rows.add("local" to "$displayName    我")
+		val hostId = cinemaHostId()
+		val selfRole = when {
+			selfId.isNotEmpty() && selfId == hostId -> "我 · 房主"
+			else -> "我 · 本机"
+		}
+		rows.add(Row("local", displayName, selfRole, initialOf(displayName), avatarColor(selfId.ifEmpty { displayName })))
 		for (member in members.values) {
-			rows.add(member.id to "${member.name}    ${kindLabel(member.kind)}")
+			val role = if (member.id == hostId) "房主" else kindLabel(member.kind)
+			rows.add(Row(member.id, member.name, role, initialOf(member.name), avatarColor(member.id)))
 		}
-		for ((id, label) in rows) {
-			val view = layoutInflater.inflate(R.layout.item_person, binding.peopleList, false) as android.widget.TextView
-			view.text = label
-			if (id == stageId) view.setBackgroundColor(0x331F6FEB)
+		binding.peopleTitle.text = "成员 · ${members.size + 1}"
+		for (row in rows) {
+			val view = layoutInflater.inflate(R.layout.item_person, binding.peopleList, false)
+			val avatar = view.findViewById<android.widget.TextView>(R.id.personAvatar)
+			avatar.text = row.avatar
+			avatar.backgroundTintList = android.content.res.ColorStateList.valueOf(row.color)
+			view.findViewById<android.widget.TextView>(R.id.personName).text = row.name
+			view.findViewById<android.widget.TextView>(R.id.personMeta).text = row.meta
+			val badge = view.findViewById<android.widget.TextView>(R.id.personBadge)
+			val current = row.id == stageId
+			badge.visibility = if (current) View.VISIBLE else View.GONE
+			badge.backgroundTintList = android.content.res.ColorStateList.valueOf(if (cinema.active) ACCENT_CINEMA else ACCENT_MEETING)
+			badge.setTextColor(if (cinema.active) 0xFF1D1404.toInt() else Color.WHITE)
+			view.isSelected = current
 			view.setOnClickListener {
 				userPinned = true
-				stageId = id
+				stageId = row.id
 				togglePeople()
 				refreshStage()
 			}
@@ -309,9 +436,9 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	}
 
 	private fun kindLabel(kind: String) = when (kind) {
-		"SIP" -> "话机"
+		"SIP" -> "电话"
 		"INGEST" -> "网络流"
-		else -> "参会者"
+		else -> if (cinema.active) "观众" else "参会者"
 	}
 
 	private fun defaultStage(): String {
@@ -323,27 +450,53 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 
 	private fun refreshStage() {
 		if (!userPinned) stageId = defaultStage()
+		refreshMode()
+		refreshPip()
 		val document = stageId == "cinema" && cinema.playSource == "doc"
 		binding.docScroll.visibility = if (document) View.VISIBLE else View.GONE
 		binding.stage.visibility = if (document) View.GONE else View.VISIBLE
 		if (document) {
 			bindStage(null, false)
-			binding.stageEmpty.visibility = View.GONE
+			binding.stageEmptyBox.visibility = View.GONE
 			renderDocument()
 			binding.stageLabel.text = cinema.movieName.ifEmpty { "阅读文档" }
 			return
 		}
 		val track = when (stageId) {
 			"cinema" -> pickCinemaVideo()?.track as? VideoTrack
-			"local" -> localVideo
+			"local" -> localVideo?.takeIf { camOn() }
 			else -> remoteVideos.values.firstOrNull { it.peerId == stageId && !isCinemaVideo(it) }?.track as? VideoTrack
 				?: remoteVideos.values.firstOrNull { it.peerId == stageId }?.track as? VideoTrack
 		}
 		bindStage(track, stageId == "local" && useFront)
 		val waiting = track == null
-		binding.stageEmpty.visibility = if (waiting) View.VISIBLE else View.GONE
-		binding.stageEmpty.text = if (stageId == "cinema") getString(R.string.cinema_wait) else "等待画面"
-		binding.stageLabel.text = stageTitle()
+		binding.stageEmptyBox.visibility = if (waiting) View.VISIBLE else View.GONE
+		val title = stageTitle()
+		if (stageId == "cinema") {
+			binding.stageAvatar.text = ""
+			binding.stageAvatar.backgroundTintList = android.content.res.ColorStateList.valueOf(0x33F2B544)
+			binding.stageEmpty.text = getString(R.string.cinema_wait)
+		} else {
+			binding.stageAvatar.text = initialOf(title)
+			val key = if (stageId == "local") selfId.ifEmpty { displayName } else stageId
+			binding.stageAvatar.backgroundTintList = android.content.res.ColorStateList.valueOf(avatarColor(key))
+			binding.stageEmpty.text = if (stageId == "local") "摄像头已关闭" else "对方未开启摄像头"
+		}
+		binding.stageLabel.text = title
+	}
+
+	/** Own camera in a corner window whenever something else is on the stage. */
+	private var pipTrack: VideoTrack? = null
+
+	private fun refreshPip() {
+		val want = localVideo?.takeIf { camOn() && stageId != "local" }
+		if (pipTrack !== want) {
+			pipTrack?.removeSink(binding.pip)
+			pipTrack = want
+			want?.addSink(binding.pip)
+		}
+		binding.pip.setMirror(useFront)
+		binding.pipBox.visibility = if (want != null) View.VISIBLE else View.GONE
 	}
 
 	private fun stageTitle(): String = when (stageId) {
@@ -380,6 +533,18 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	override fun onEvent(method: String, data: JSONObject) {
 		when (method) {
 			"message" -> onRoomMessage(data)
+			"hostChanged" -> {
+				roomHostPeerId = data.optString("hostPeerId")
+				if (cinema.active) {
+					cinema.hostPeerId = roomHostPeerId
+					if (roomHostPeerId.isEmpty()) {
+						clearCinema()
+						toast("房主已离开，影院结束")
+					}
+				}
+				refreshPeople()
+				refreshMode()
+			}
 			"peerJoined" -> {
 				val id = data.optString("peerId")
 				if (id.isNotEmpty() && id != selfId) {
@@ -395,7 +560,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 					userPinned = false
 					stageId = defaultStage()
 				}
-				if (cinema.active && left.isNotEmpty() && left == cinema.hostPeerId) {
+				if (cinema.active && left.isNotEmpty() && left == cinemaHostId()) {
 					clearCinema()
 					toast("房主已离开，影院结束")
 				}
@@ -409,14 +574,15 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		val peer = data.optString("peerId")
 		if (peer.isNotEmpty()) lastSipPeerId = peer
 		val state = data.optString("state")
-		if (state.isNotEmpty()) binding.stageLabel.text = "通话：$state"
+		if (state.isNotEmpty()) toast("通话：$state")
 	}
 
 	override fun onDisconnected(reason: String?) {
-		if (!leaving) binding.stageLabel.text = "连接中断，正在重连"
+		if (!leaving) setStatus("连接中断，正在重连…", STATUS_BAD)
 	}
 
 	override fun onReconnected() {
+		setStatus("已连接", STATUS_OK)
 		refreshStage()
 	}
 
@@ -437,9 +603,26 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 				applyCinema(payload, data.optString("from"))
 			}
 			"play" -> applyCinema(payload, data.optString("from"))
-			"docAt" -> scheduleDocCursor(payload.optInt("docIndex"), payload.optInt("docLen"))
+			"pause" -> {
+				cinema.paused = true
+				refreshPeople()
+				refreshMode()
+				toast("房主已暂停放映")
+			}
+			"resume" -> {
+				cinema.paused = false
+				refreshPeople()
+				refreshMode()
+				toast("房主继续放映")
+			}
+			"docAt" -> {
+				if (!cinema.paused) {
+					scheduleDocCursor(payload.optInt("docIndex"), payload.optInt("docLen"))
+				}
+			}
 			"stop" -> {
 				cinema.playSource = ""
+				cinema.paused = false
 				cinema.movieName = ""
 				cinema.docText = ""
 				cinema.docIndex = 0
@@ -454,8 +637,11 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 
 	private fun applyCinema(payload: JSONObject, from: String) {
 		cinema.active = true
-		cinema.hostPeerId = payload.optString("hostPeerId").ifEmpty { from }
+		val host = payload.optString("hostPeerId").ifEmpty { roomHostPeerId.ifEmpty { from } }
+		cinema.hostPeerId = host
+		if (host.isNotEmpty()) roomHostPeerId = host
 		cinema.playSource = payload.optString("playSource")
+		cinema.paused = payload.optBoolean("paused")
 		cinema.movieName = payload.optString("movieName").ifEmpty { payload.optString("docName") }
 		cinema.ingestPeerId = payload.optString("ingestPeerId")
 		cinema.moviePeerId = payload.optString("moviePeerId").ifEmpty { cinema.hostPeerId }
@@ -528,6 +714,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		cinema.active = false
 		cinema.hostPeerId = ""
 		cinema.playSource = ""
+		cinema.paused = false
 		cinema.movieName = ""
 		cinema.ingestPeerId = ""
 		cinema.moviePeerId = ""
@@ -561,6 +748,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		videoCapturer = null
 		stageTrack?.removeSink(binding.stage)
 		stageTrack = null
+		pipTrack?.removeSink(binding.pip)
+		pipTrack = null
 		localVideo?.dispose()
 		localVideo = null
 		localAudio?.dispose()
@@ -581,7 +770,10 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			client?.leave { }
 			client = null
 		}
-		if (::binding.isInitialized) binding.stage.release()
+		if (::binding.isInitialized) {
+			binding.stage.release()
+			binding.pip.release()
+		}
 		super.onDestroy()
 	}
 
@@ -594,5 +786,10 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		const val EXTRA_ROOM = "room"
 		const val EXTRA_NAME = "name"
 		const val EXTRA_SIP = "sip"
+		private const val STATUS_PENDING = 0
+		private const val STATUS_OK = 1
+		private const val STATUS_BAD = 2
+		private const val ACCENT_MEETING = 0xFF4C8DFF.toInt()
+		private const val ACCENT_CINEMA = 0xFFF2B544.toInt()
 	}
 }

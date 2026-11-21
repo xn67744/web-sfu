@@ -84,6 +84,10 @@
 			this._subChain = Promise.resolve();
 			this._closed = false;
 			this._reconnectDelay = 1000;
+			this._reconnectTimer = null;
+			this._reconnecting = false;
+			// Bumped whenever the peer connections are rebuilt; queued work from an older generation is dropped.
+			this._gen = 0;
 		}
 
 		// ---------------------------------------------------------------- connection
@@ -101,19 +105,37 @@
 			});
 			this.peerId = info.peerId;
 			this.joinInfo = info;
+			clearInterval(this._keepAlive);
 			this._keepAlive = setInterval(() => this.request('ping').catch(() => {}), 15000);
 			this.emit('joined', info);
 			return info;
 		}
 
 		_openSocket() {
+			const old = this.ws;
+			if (old) {
+				old.onopen = old.onerror = old.onmessage = old.onclose = null;
+				try {
+					old.close();
+				}
+				catch (e) {
+					// already closed
+				}
+			}
 			return new Promise((resolve, reject) => {
 				const ws = new WebSocket(this.opts.url);
 				this.ws = ws;
 				ws.onopen = () => resolve();
 				ws.onerror = () => reject(new SfuError('NETWORK', 'WebSocket connection failed'));
-				ws.onmessage = e => this._onMessage(e.data);
-				ws.onclose = () => this._onSocketClosed(ws);
+				ws.onmessage = e => {
+					if (ws === this.ws) {
+						this._onMessage(e.data);
+					}
+				};
+				ws.onclose = () => {
+					reject(new SfuError('NETWORK', 'WebSocket closed'));
+					this._onSocketClosed(ws);
+				};
 			});
 		}
 
@@ -131,15 +153,25 @@
 				return;
 			}
 			this.emit('disconnected', {});
-			if (this.opts.reconnect) {
-				setTimeout(() => this._reconnect(), this._reconnectDelay);
+			this._scheduleReconnect();
+		}
+
+		/** One reconnect loop at a time: a failed attempt and its socket close must not start two. */
+		_scheduleReconnect() {
+			if (!this.opts.reconnect || this._closed || this._reconnecting || this._reconnectTimer) {
+				return;
 			}
+			this._reconnectTimer = setTimeout(() => {
+				this._reconnectTimer = null;
+				this._reconnect();
+			}, this._reconnectDelay);
 		}
 
 		async _reconnect() {
-			if (this._closed) {
+			if (this._closed || this._reconnecting) {
 				return;
 			}
+			this._reconnecting = true;
 			try {
 				this._closePeerConnections();
 				await this.connect();
@@ -154,18 +186,25 @@
 				if (this._published.size) {
 					await this._negotiatePublisher();
 				}
+				this._reconnecting = false;
 				this.emit('reconnected', {});
 			}
 			catch (e) {
+				this._reconnecting = false;
+				if (this._closed) {
+					return;
+				}
 				this._reconnectDelay = Math.min(this._reconnectDelay * 2, 15000);
 				console.warn('[sfu] reconnect failed, retrying in ' + this._reconnectDelay + ' ms', e);
-				setTimeout(() => this._reconnect(), this._reconnectDelay);
+				this._scheduleReconnect();
 			}
 		}
 
 		/** Leaves the room and closes everything. */
 		async leave() {
 			this._closed = true;
+			clearTimeout(this._reconnectTimer);
+			this._reconnectTimer = null;
 			try {
 				await this.request('leave');
 			}
@@ -181,6 +220,9 @@
 		}
 
 		_closePeerConnections() {
+			this._gen++;
+			this._pubChain = Promise.resolve();
+			this._subChain = Promise.resolve();
 			if (this._pub) {
 				this._pub.close();
 				this._pub = null;
@@ -251,10 +293,12 @@
 			}
 			const data = msg.data || {};
 			switch (msg.method) {
-				case 'offer':
-					this._subChain = this._subChain.then(() => this._onOffer(data))
+				case 'offer': {
+					const gen = this._gen;
+					this._subChain = this._subChain.then(() => this._onOffer(data, gen))
 						.catch(e => console.error('[sfu] subscriber negotiation failed', e));
 					break;
+				}
 				case 'trickle':
 					this._onRemoteCandidate(data);
 					break;
@@ -264,6 +308,8 @@
 					break;
 				case 'kicked':
 					this._closed = true;
+					clearTimeout(this._reconnectTimer);
+					this._reconnectTimer = null;
 					this.emit('kicked', data);
 					break;
 				default:
@@ -435,7 +481,10 @@
 
 		// ---------------------------------------------------------------- subscribing
 
-		async _onOffer(data) {
+		async _onOffer(data, gen) {
+			if (gen !== undefined && gen !== this._gen) {
+				return;
+			}
 			if (!this._sub) {
 				const pc = new RTCPeerConnection(this._rtcConfig());
 				this._sub = pc;
@@ -453,8 +502,13 @@
 			}
 			const answer = await pc.createAnswer();
 			await pc.setLocalDescription(answer);
+			if (pc !== this._sub) {
+				return;
+			}
 			await this.request('answer', { sdp: pc.localDescription.sdp });
-			this._syncRemoteTracks(data.tracks || []);
+			if (pc === this._sub) {
+				this._syncRemoteTracks(data.tracks || []);
+			}
 		}
 
 		_syncRemoteTracks(list) {
@@ -465,7 +519,8 @@
 			}
 			for (const [mid, old] of this._remote) {
 				const now = next.get(mid);
-				if (!now || now.trackId !== old.trackId) {
+				// A peer that rejoins under the same id republishes the same track ids; createdAt tells them apart.
+				if (!now || now.trackId !== old.trackId || now.createdAt !== old.createdAt) {
 					this._detachRemote(old);
 					this._remote.delete(mid);
 				}

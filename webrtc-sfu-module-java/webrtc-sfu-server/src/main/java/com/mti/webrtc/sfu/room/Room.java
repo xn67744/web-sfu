@@ -23,6 +23,8 @@ public final class Room {
 
 	private volatile String activeSpeaker;
 	private long activeSpeakerSinceNs;
+	/** Cinema / room host. Set to the peer who creates the room; only the current host can transfer it. */
+	private volatile String hostPeerId;
 
 	Room(String id, RoomManager manager) {
 		this.id = id;
@@ -31,10 +33,49 @@ public final class Room {
 
 	void addPeer(Peer peer) {
 		peers.put(peer.id(), peer);
+		if (hostPeerId == null || hostPeerId.isEmpty()) {
+			hostPeerId = peer.id();
+		}
 	}
 
 	boolean removePeer(Peer peer) {
-		return peers.remove(peer.id(), peer);
+		boolean removed = peers.remove(peer.id(), peer);
+		if (removed && peer.id().equals(hostPeerId)) {
+			hostPeerId = null;
+		}
+		return removed;
+	}
+
+	/**
+	 * Transfers room host. Caller must be the current host (or reclaim when vacant). Target must be in the room.
+	 * @return the new host peer id
+	 */
+	public String setHost(String requesterId, String nextHostId) {
+		if (nextHostId == null || nextHostId.isEmpty()) {
+			throw SfuException.badRequest("peerId is required");
+		}
+		Peer next = peers.get(nextHostId);
+		if (next == null) {
+			throw SfuException.notFound("peer not in room: " + nextHostId);
+		}
+		if (next.kind() == PeerKind.INGEST || next.kind() == PeerKind.SIP) {
+			throw SfuException.badRequest("cannot assign host to " + next.kind());
+		}
+		String current = hostPeerId;
+		boolean vacant = current == null || current.isEmpty();
+		if (!vacant && !current.equals(requesterId)) {
+			throw SfuException.forbidden("only the current host can transfer the host role");
+		}
+		if (vacant && !nextHostId.equals(requesterId)) {
+			throw SfuException.forbidden("host seat is vacant; claim it for yourself first");
+		}
+		hostPeerId = nextHostId;
+		broadcast("hostChanged", Map.of("hostPeerId", nextHostId, "fromPeerId", requesterId), null);
+		return nextHostId;
+	}
+
+	public String hostPeerId() {
+		return hostPeerId;
 	}
 
 	public void publishTrack(TrackForwarder f) {
@@ -157,6 +198,7 @@ public final class Room {
 		Map<String, Object> m = new LinkedHashMap<>();
 		m.put("roomId", id);
 		m.put("createdAt", createdAt);
+		m.put("hostPeerId", hostPeerId);
 		m.put("activeSpeaker", activeSpeaker);
 		m.put("peers", peers.values().stream().map(Peer::describe).toList());
 		return m;
