@@ -49,6 +49,60 @@
 			android:textColor="#84909F"
 			android:textSize="12sp"
 			tools:text="参会者" />
+
+		<!-- 实时翻译：按成员生效，选择对方正在说的语言 -->
+		<LinearLayout
+			android:id="@+id/personTranslate"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="6dp"
+			android:background="@drawable/bg_translate"
+			android:gravity="center_vertical"
+			android:orientation="horizontal"
+			android:paddingStart="8dp"
+			android:paddingTop="1dp"
+			android:paddingEnd="4dp"
+			android:paddingBottom="1dp"
+			android:visibility="gone"
+			tools:visibility="visible">
+
+			<ImageView
+				android:layout_width="14dp"
+				android:layout_height="14dp"
+				android:contentDescription="@null"
+				android:src="@drawable/ic_translate"
+				android:tint="#84909F" />
+
+			<Spinner
+				android:id="@+id/personTranslateLang"
+				android:layout_width="wrap_content"
+				android:layout_height="30dp"
+				android:layout_marginStart="4dp"
+				android:background="@null"
+				android:minWidth="136dp"
+				android:spinnerMode="dropdown" />
+
+			<!-- Spinner 去掉背景后自带的下拉箭头也没了，这里补一个 -->
+			<ImageView
+				android:layout_width="16dp"
+				android:layout_height="16dp"
+				android:layout_marginStart="2dp"
+				android:contentDescription="@null"
+				android:src="@drawable/ic_chevron_down"
+				android:tint="#84909F" />
+		</LinearLayout>
+
+		<TextView
+			android:id="@+id/personCaption"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="4dp"
+			android:ellipsize="end"
+			android:maxLines="3"
+			android:textColor="#2FD07F"
+			android:textSize="12sp"
+			android:visibility="gone"
+			tools:text="Hello." />
 	</LinearLayout>
 
 	<TextView

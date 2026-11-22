@@ -14,8 +14,11 @@
 
 | 文档 | 用途 |
 |---|---|
+| **[docs/MTI-SFU使用手册.docx](docs/MTI-SFU使用手册.docx)** | **使用手册（图文版，43 页 / 25 张界面截图）**：每个功能一节，功能 → 入口 → 截图 → 字段表 → 操作步骤 → 验证，覆盖大厅、会中操作、布局、虚化、共享、录制、影院、手机端、翻译、SIP、排障 |
+| [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | 使用手册的 Markdown 版（同内容，便于网页查看与全文检索） |
 | **[docs/OPERATION.md](docs/OPERATION.md)** | **操作手册**（部署、开会、影院、虚化、排障） |
 | [docs/README.md](docs/README.md) | 文档索引 |
+| [docs/screenshots/](docs/screenshots) | 手册引用的 25 张界面截图（1440×900 桌面 + 390×844 手机） |
 | [DESIGN.md](webrtc-sfu-module-java/webrtc-sfu-server/docs/DESIGN.md) | 服务端架构与协议 |
 | [DEVELOPER.md](webrtc-sfu-module-java/webrtc-sfu-server/docs/DEVELOPER.md) | 服务端开发指南 |
 | [web README](webrtc-sfu-module-web/README.md) | 前端与 SDK |
@@ -101,6 +104,8 @@ cd webrtc-sfu-module-web && npm install && npm run dev
 
 跨机器访问时增加 `--sfu.ice.announced-ip=<可达IP>`。  
 完整部署、影院、虚化、Nginx、排障见 **[操作手册](docs/OPERATION.md)**。
+
+**功能怎么用**（带界面截图与逐步操作）见 **[使用手册](docs/MTI-SFU使用手册.docx)**：大厅进门 → 会中基本操作 → 画面布局与观看控制 → 背景虚化 → 屏幕共享 → 录制与快照 → 影院放映（含文档朗读）→ 手机端参会 → 成员管理 → 实时翻译 → SIP 外呼与外部流 → 连接统计 → 故障速查。
 
 ---
 

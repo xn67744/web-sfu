@@ -1,2 +1,8 @@
 websockets>=12
 numpy>=1.26
+
+# Endpoint detection and noise suppression. Both are optional: without them the sidecar falls
+# back to an energy VAD and a built-in spectral gate, so it still starts.
+silero-vad>=5.1
+noisereduce>=3.0
+scipy>=1.11

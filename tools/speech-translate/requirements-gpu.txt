@@ -2,7 +2,11 @@
 funasr
 kaldi-native-fbank
 modelscope
-transformers
+# Qwen2.5-Instruct needs 4.40 or newer; older versions do not know the architecture.
+transformers>=4.40
 sentencepiece
 sacremoses
 accelerate
+# CosyVoice reads Chinese through pinyin when the voice model has no CJK vocabulary.
+pypinyin
+uroman

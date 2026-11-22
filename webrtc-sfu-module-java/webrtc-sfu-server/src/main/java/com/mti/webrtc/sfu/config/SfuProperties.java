@@ -559,8 +559,11 @@ public class SfuProperties {
 		private boolean enabled = true;
 		/** WebSocket of tools/speech-translate (one socket per listener/speaker pair). */
 		private String sidecarUrl = "ws://127.0.0.1:9108/v1/stream";
-		/** PCM chunk forwarded to the sidecar. Shorter is snappier and costs more GPU. */
-		private int chunkMs = 400;
+		/**
+		 * PCM chunk forwarded to the sidecar. Shorter is snappier and costs more WebSocket traffic:
+		 * every chunk is a fixed delay, so 200 ms removes half of the old 400 ms.
+		 */
+		private int chunkMs = 200;
 
 		public boolean isEnabled() {
 			return enabled;

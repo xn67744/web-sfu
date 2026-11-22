@@ -269,7 +269,7 @@
 				android:paddingStart="20dp"
 				android:paddingEnd="20dp"
 				android:paddingBottom="6dp"
-				android:text="点一位成员，切换到主画面"
+				android:text="点一位成员切主画面；名字下面的下拉可听译文"
 				android:textColor="#84909F"
 				android:textSize="12sp" />
 
@@ -316,6 +316,12 @@
 				android:textColor="#FFFFFF"
 				android:textSize="16sp"
 				android:textStyle="bold" />
+
+			<TextView
+				android:id="@+id/btnSpeaker"
+				style="@style/MenuRow"
+				android:drawableStart="@drawable/ic_speaker"
+				android:text="外放 · 已开" />
 
 			<TextView
 				android:id="@+id/btnSwitchCamera"

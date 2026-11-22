@@ -22,7 +22,9 @@ Android 客户端：进 **MTI SFU** 开会，并可经 SFU **SipBridge** 当话�
 | `publish(stream)` | `publish(listOf(track to source))` |
 | `request(method, data)` | `request(method, JSONObject)` |
 | `sipCall` / `sipHangup` | 同名 |
+| `setTranslation(peerId, sourceLang, targetLang)` | 同名 |
 | 事件 `track` / `sipState` | `Listener.onTrack` / `onSipState` |
+| 事件 `translation`（字幕） | `Listener.onEvent("translation", data)` |
 
 双 PeerConnection：发布端 client offer；订阅端 server offer + mid→轨映射。
 

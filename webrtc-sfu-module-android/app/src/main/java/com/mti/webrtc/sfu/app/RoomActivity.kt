@@ -3,6 +3,7 @@ package com.mti.webrtc.sfu.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,10 @@ import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.util.Log
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -63,11 +68,31 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	private var roomHostPeerId = ""
 	private val ui = Handler(Looper.getMainLooper())
 	private val remoteVideos = LinkedHashMap<String, RemoteTrackInfo>()
+	/** Remote audio tracks: the peer's own mic plus the private translation track we asked for. */
+	private val remoteAudios = LinkedHashMap<String, RemoteTrackInfo>()
+	/** peerId → the language we told the SFU that peer speaks, plus the caption we got back. */
+	private val translations = LinkedHashMap<String, Translation>()
+	/** peerId → the row currently in the member sheet, so captions can refresh without rebuilding it. */
+	private val rowViews = HashMap<String, View>()
 	private val members = LinkedHashMap<String, Member>()
 	private var docCursor: Runnable? = null
 	private val cinema = Cinema()
+	/** Join response `features.translation`: hide the language picker when the SFU has no sidecar. */
+	private var translationEnabled = false
+	private lateinit var audioManager: AudioManager
+	/**
+	 * 手机在通话音频模式下默认走听筒，音量很小。会议场景一律先开外放，用户可在「更多」里切回听筒。
+	 * 这里存的是期望状态：AudioDeviceModule 启停可能把 AudioManager 的状态改回听筒，需要再刷一次。
+	 */
+	private var speakerOn = true
 
 	private class Member(val id: String, var name: String, var kind: String)
+
+	private class Translation(val sourceLang: String, val targetLang: String) {
+		var caption: String = ""
+		var sourceText: String = ""
+	}
+
 	private class Cinema {
 		var active = false
 		var hostPeerId = ""
@@ -110,8 +135,13 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		binding.pip.init(egl!!.eglBaseContext, null)
 		binding.pipBox.clipToOutline = true
 
+		audioManager = getSystemService(AudioManager::class.java)
+		applySpeaker()
+		refreshSpeaker()
+
 		binding.btnMic.setOnClickListener { toggleMic() }
 		binding.btnCam.setOnClickListener { toggleCam() }
+		binding.btnSpeaker.setOnClickListener { toggleSpeaker() }
 		binding.btnPeople.setOnClickListener { togglePeople() }
 		binding.btnPeopleCount.setOnClickListener { togglePeople() }
 		binding.btnMenu.setOnClickListener { toggleMenu() }
@@ -149,9 +179,11 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			result.onSuccess {
 				setStatus("已连接", STATUS_OK)
 				selfId = c.peerId.orEmpty()
+				translationEnabled = it.optJSONObject("features")?.optBoolean("translation") == true
 				readMembers(it.optJSONObject("room"))
 				refreshPeople()
 				refreshStage()
+				applySpeaker()
 				ensurePermsAndPublish()
 			}.onFailure {
 				toast("加入失败：${it.message}")
@@ -230,7 +262,11 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		published = true
 		refreshControls()
 		c.publish(tracks) { result ->
-			result.onSuccess { refreshStage() }
+			result.onSuccess {
+				// 发布后 ADM 才真正 start（切到通话音频模式），这时再确认一次外放。
+				applySpeaker()
+				refreshStage()
+			}
 				.onFailure {
 					published = false
 					toast("打开摄像头失败：${it.message}")
@@ -317,6 +353,36 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 
 	private fun initialOf(name: String): String = name.trim().take(1).uppercase().ifEmpty { "?" }
 
+	/** 外放 / 听筒。会议里大部分时间要外放，所以默认开，点一下切回听筒。 */
+	private fun toggleSpeaker() {
+		speakerOn = !speakerOn
+		applySpeaker()
+		refreshSpeaker()
+		toast(if (speakerOn) "已切到外放" else "已切到听筒")
+		toggleMenu()
+	}
+
+	/**
+	 * 通话音频模式下听筒是默认路由，音量很小。AudioDeviceModule 启停、来电、耳机插拔都可能把
+	 * AudioManager 改回听筒，所以这里只在状态不一致时重设一次，避免反复重路由造成卡顿。
+	 */
+	@Suppress("DEPRECATION")
+	private fun applySpeaker() {
+		try {
+			// API 31 起推荐 setCommunicationDevice，但旧接口在各版本仍然有效，
+			// 且不会被 WebRTC 的 AudioDeviceModule 抢路由，这里继续用它。
+			if (audioManager.isSpeakerphoneOn != speakerOn) {
+				audioManager.isSpeakerphoneOn = speakerOn
+			}
+		} catch (e: Exception) {
+			Log.w(TAG, "speakerphone unavailable", e)
+		}
+	}
+
+	private fun refreshSpeaker() {
+		binding.btnSpeaker.text = if (speakerOn) "外放 · 已开" else "外放 · 已关"
+	}
+
 	private fun switchCamera() {
 		val capturer = videoCapturer as? CameraVideoCapturer
 		if (capturer == null) {
@@ -385,13 +451,17 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		binding.peoplePanel.visibility = View.GONE
 		binding.btnMenu.isSelected = open
 		binding.btnPeople.isSelected = false
-		if (open) binding.btnSwitchCamera.requestFocus()
+		if (open) {
+			refreshSpeaker()
+			binding.btnSwitchCamera.requestFocus()
+		}
 	}
 
 	private class Row(val id: String, val name: String, val meta: String, val avatar: String, val color: Int)
 
 	private fun refreshPeople() {
 		binding.peopleList.removeAllViews()
+		rowViews.clear()
 		val rows = ArrayList<Row>()
 		if (cinema.active && cinema.playSource.isNotEmpty()) {
 			val title = cinema.movieName.ifEmpty { if (cinema.playSource == "doc") "阅读文档" else "影院画面" }
@@ -432,8 +502,63 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 				togglePeople()
 				refreshStage()
 			}
+			bindTranslate(view, row)
+			rowViews[row.id] = view
 			binding.peopleList.addView(view)
 		}
+	}
+
+	/**
+	 * 成员行里的翻译下拉。只对远端成员出现：自己、影院、网络流（INGEST）不显示；
+	 * SFU 没开翻译（features.translation=false）或正在影院时不显示。
+	 */
+	private fun bindTranslate(view: View, row: Row) {
+		val box = view.findViewById<View>(R.id.personTranslate)
+		val spinner = view.findViewById<Spinner>(R.id.personTranslateLang)
+		val caption = view.findViewById<TextView>(R.id.personCaption)
+		val member = members[row.id]
+		val canTranslate = member != null && translationEnabled && !cinema.active && member.kind != "INGEST"
+		if (!canTranslate) {
+			box.visibility = View.GONE
+			caption.visibility = View.GONE
+			spinner.setOnItemSelectedListener(null)
+			return
+		}
+		box.visibility = View.VISIBLE
+		val adapter = ArrayAdapter(this, R.layout.item_translate_selected, TRANSLATE_LABELS)
+		adapter.setDropDownViewResource(R.layout.item_translate_option)
+		spinner.adapter = adapter
+		val slot = translations[row.id]
+		val index = TRANSLATE_LANGS.indexOf(slot?.sourceLang ?: "").coerceAtLeast(0)
+		spinner.setSelection(index, false)
+		val peerId = row.id
+		spinner.setOnItemSelectedListener(object : AdapterView.OnItemSelectedListener {
+			override fun onNothingSelected(parent: AdapterView<*>?) {
+			}
+
+			override fun onItemSelected(parent: AdapterView<*>?, selected: View?, position: Int, id: Long) {
+				val lang = TRANSLATE_LANGS.getOrNull(position) ?: return
+				// 重新绑定时 setSelection 也会回调一次，和当前状态一致就不重复发请求。
+				if (lang == (translations[peerId]?.sourceLang ?: "")) return
+				chooseTranslation(peerId, lang)
+			}
+		})
+		val text = slot?.caption.orEmpty()
+		caption.text = text
+		caption.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+	}
+
+	/** 字幕是逐句推来的，只改这一行的文本，不重建整个名单。 */
+	private fun onTranslationCaption(data: JSONObject) {
+		if (cinema.active) return
+		val peerId = data.optString("peerId")
+		val slot = translations[peerId] ?: return
+		slot.caption = data.optString("text")
+		slot.sourceText = data.optString("sourceText")
+		val view = rowViews[peerId] ?: return
+		val caption = view.findViewById<TextView>(R.id.personCaption) ?: return
+		caption.text = slot.caption
+		caption.visibility = if (slot.caption.isEmpty()) View.GONE else View.VISIBLE
 	}
 
 	private fun kindLabel(kind: String) = when (kind) {
@@ -521,11 +646,19 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	}
 
 	override fun onTrack(info: RemoteTrackInfo) {
-		info.track.setEnabled(true)
 		if (info.track is VideoTrack) {
+			info.track.setEnabled(true)
 			Log.d(TAG, "onTrack mid=${info.mid} source=${info.source} peer=${info.peerId} stream=${info.streamId}")
 			remoteVideos[info.mid] = info
 			refreshStage()
+			return
+		}
+		if (info.track is AudioTrack) {
+			Log.d(TAG, "onTrack audio mid=${info.mid} source=${info.source} peer=${info.peerId} stream=${info.streamId}")
+			remoteAudios[info.mid] = info
+			applyAudioPolicy()
+			// 只观看（不发布）的成员，ADM 是靠订阅连接起来的，这里补一次路由。
+			applySpeaker()
 		}
 	}
 
@@ -534,12 +667,72 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			remoteVideos.remove(info.mid)
 			if (stageTrack === info.track) stageTrack = null
 			refreshStage()
+			return
 		}
+		if (remoteAudios.remove(info.mid) != null) {
+			applyAudioPolicy()
+		}
+	}
+
+	/**
+	 * 一个成员同时最多只有一路声音在响：选了译文就关掉这个人的原声，选回原声就关掉译文。
+	 * 影院模式一律原声（进入影院时已把翻译全关掉）。
+	 * 远端音频由 JavaAudioDeviceModule 自动混音播放，没有播放总线可摘轨，
+	 * 所以用音量 0 静音（setEnabled 一并设置，兼容老版本只认 enabled 的实现）。
+	 */
+	private fun applyAudioPolicy() {
+		for (info in remoteAudios.values) {
+			val track = info.track as? AudioTrack ?: continue
+			val peer = info.peerId.orEmpty()
+			val translated = !cinema.active && translations.containsKey(peer)
+			val play = if (isTranslationTrack(info)) translated else !translated
+			track.setEnabled(play)
+			track.setVolume(if (play) 1.0 else 0.0)
+		}
+	}
+
+	private fun isTranslationTrack(info: RemoteTrackInfo): Boolean =
+		info.source.orEmpty().startsWith("translation")
+
+	/** 成员列表里的「原声 / 对方说中文，听英文 / 对方说英文，听中文」。空串即原声。 */
+	private fun chooseTranslation(peerId: String, sourceLang: String) {
+		val c = client ?: return
+		if (sourceLang.isEmpty()) {
+			c.setTranslation(peerId, "off") { result ->
+				result.onFailure { toast("恢复原声失败：${it.message}") }
+				translations.remove(peerId)
+				applyAudioPolicy()
+				refreshPeople()
+			}
+			return
+		}
+		val targetLang = if (sourceLang == "zh") "en" else "zh"
+		c.setTranslation(peerId, sourceLang, targetLang) { result ->
+			result.onSuccess {
+				translations[peerId] = Translation(sourceLang, targetLang)
+			}.onFailure {
+				toast("开启翻译失败：${it.message}")
+			}
+			applyAudioPolicy()
+			refreshPeople()
+		}
+	}
+
+	/** 影院模式不支持翻译：进影院前把所有译文管道拆掉，恢复原声。 */
+	private fun clearTranslations() {
+		if (translations.isEmpty()) return
+		val ids = translations.keys.toList()
+		translations.clear()
+		for (id in ids) {
+			client?.setTranslation(id, "off") { }
+		}
+		applyAudioPolicy()
 	}
 
 	override fun onEvent(method: String, data: JSONObject) {
 		when (method) {
 			"message" -> onRoomMessage(data)
+			"translation" -> onTranslationCaption(data)
 			"hostChanged" -> {
 				roomHostPeerId = data.optString("hostPeerId")
 				if (cinema.active) {
@@ -563,6 +756,9 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			"peerLeft" -> {
 				val left = data.optString("peerId")
 				members.remove(left)
+				if (left.isNotEmpty() && translations.remove(left) != null) {
+					applyAudioPolicy()
+				}
 				if (stageId == left) {
 					userPinned = false
 					stageId = defaultStage()
@@ -643,6 +839,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	}
 
 	private fun applyCinema(payload: JSONObject, from: String) {
+		// 影院一律原声：还没进影院时先把译文管道拆掉。
+		if (!cinema.active) clearTranslations()
 		cinema.active = true
 		val host = payload.optString("hostPeerId").ifEmpty { roomHostPeerId.ifEmpty { from } }
 		cinema.hostPeerId = host
@@ -745,6 +943,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			userPinned = false
 			stageId = defaultStage()
 		}
+		applyAudioPolicy()
 		refreshPeople()
 		refreshStage()
 	}
@@ -752,6 +951,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	private fun leave() {
 		if (leaving) return
 		leaving = true
+		translations.clear()
+		remoteAudios.clear()
 		stopCapture()
 		client?.removeListener(this)
 		client?.leave { }
@@ -782,6 +983,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		surfaceHelper = null
 	}
 
+	@Suppress("DEPRECATION")
 	override fun onDestroy() {
 		if (!leaving) {
 			leaving = true
@@ -793,6 +995,13 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		if (::binding.isInitialized) {
 			binding.stage.release()
 			binding.pip.release()
+		}
+		// 房间页才有外放，退出时交还给系统默认路由，别影响用户其他通话。
+		if (::audioManager.isInitialized) {
+			try {
+				audioManager.isSpeakerphoneOn = false
+			} catch (_: Exception) {
+			}
 		}
 		super.onDestroy()
 	}
@@ -812,5 +1021,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		private const val STATUS_BAD = 2
 		private const val ACCENT_MEETING = 0xFF4C8DFF.toInt()
 		private const val ACCENT_CINEMA = 0xFFF2B544.toInt()
+		/** 翻译下拉的取值与显示文案一一对应；空串是「原声」。 */
+		private val TRANSLATE_LANGS: List<String> = listOf("", "zh", "en")
+		private val TRANSLATE_LABELS: List<String> = listOf("原声", "对方说中文，听英文", "对方说英文，听中文")
 	}
 }

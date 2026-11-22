@@ -107,7 +107,9 @@ sfu:
   translation:
     enabled: true
     sidecar-url: ws://127.0.0.1:9108/v1/stream
-    chunk-ms: 400
+    # Every chunk adds its own delay before the sidecar sees the audio. 200 ms is a good
+    # trade: half the latency of 400 ms, still one small WebSocket message per 6.4 KB.
+    chunk-ms: 200
 
   sip:
     enabled: true

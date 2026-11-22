@@ -237,6 +237,8 @@ public class TranslationService implements RoomEventListener {
 			t.setDaemon(true);
 			return t;
 		});
+		/** Stateful: the anti-alias filter has to be continuous from one callback to the next. */
+		private final PcmAudio.Downsampler downsampler = new PcmAudio.Downsampler();
 		private byte[] sendBuf = new byte[0];
 		private byte[] playBuf = new byte[0];
 		private WebSocket socket;
@@ -292,7 +294,7 @@ public class TranslationService implements RoomEventListener {
 			if (closed) {
 				return;
 			}
-			byte[] mono = PcmAudio.toMono16k(data, bitsPerSample, sampleRate, channels);
+			byte[] mono = downsampler.process(data, bitsPerSample, sampleRate, channels);
 			if (mono.length == 0) {
 				return;
 			}
@@ -343,8 +345,17 @@ public class TranslationService implements RoomEventListener {
 			}
 			synchronized (playLock) {
 				playBuf = concat(playBuf, pcm16k);
-				if (playBuf.length > 16000 * 2 * 3) {
-					playBuf = java.util.Arrays.copyOfRange(playBuf, playBuf.length - 16000 * 2, playBuf.length);
+				// Keep the buffer short so a slow sidecar cannot make the voice drift seconds behind
+				// the caption. Dropping the oldest speech is visible as a skipped phrase; letting the
+				// buffer grow is worse, the listener hears yesterday's sentence.
+				int cap = PLAY_BYTES_16K * 150;
+				int keep = PLAY_BYTES_16K * 100;
+				if (playBuf.length > cap) {
+					int drop = playBuf.length - keep;
+					drop -= drop % PLAY_BYTES_16K;
+					playBuf = java.util.Arrays.copyOfRange(playBuf, drop, playBuf.length);
+					LOG.warn("[{}] translated audio lagging {} ms, dropped the oldest {} ms", listenerId,
+							playBuf.length * 1000 / 32000, drop * 1000 / 32000);
 				}
 			}
 		}

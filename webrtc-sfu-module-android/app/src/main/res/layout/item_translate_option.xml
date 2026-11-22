@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 下拉展开后的选项。主题是 DayNight，日间模式下系统默认弹层是浅色，这里统一成深色 -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:background="#141A22"
+	android:ellipsize="end"
+	android:maxLines="1"
+	android:paddingStart="14dp"
+	android:paddingTop="11dp"
+	android:paddingEnd="14dp"
+	android:paddingBottom="11dp"
+	android:textColor="#E9EEF4"
+	android:textSize="14sp" />

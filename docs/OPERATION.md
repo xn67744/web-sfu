@@ -2,6 +2,8 @@
 
 面向部署、联调与日常使用。架构细节见 [DESIGN.md](../webrtc-sfu-module-java/webrtc-sfu-server/docs/DESIGN.md)。
 
+> 交付给最终用户（不会部署、只想开会的人）请给 **[使用手册](MTI-SFU使用手册.docx)**：图文版，25 张界面截图，逐功能讲"点哪里、看到什么、为什么"。
+
 ---
 
 ## 1. 环境准备
