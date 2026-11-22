@@ -45,6 +45,13 @@
 
     <div class="room-body">
       <section class="stage-wrap">
+        <!-- 共享屏幕时本机不再渲染共享画面（否则会把自己拍进画面，无限镜像），只留这条提示 -->
+        <div v-if="session.screenOn" class="screen-banner">
+          <Icon name="screen" :size="15" />
+          <span>正在共享屏幕，参会者看到的是你的桌面</span>
+          <button type="button" @click="run(toggleScreen)">停止共享</button>
+        </div>
+
         <!-- 影院：大银幕 + 观众席 -->
         <div v-if="cinemaActive" class="theater">
           <div class="screen-frame">
@@ -357,7 +364,14 @@
           <span class="dock-icon"><Icon :name="session.micOn ? 'mic' : 'mic-off'" /></span>
           <span class="dock-label">{{ session.micOn ? '静音' : '解除静音' }}</span>
         </button>
-        <button type="button" class="dock-btn" :class="{ off: !session.camOn }" :title="'摄像头（V）'" @click="run(toggleCam)">
+        <button
+          type="button"
+          class="dock-btn"
+          :class="{ off: !session.camOn }"
+          :disabled="session.screenOn"
+          :title="session.screenOn ? '正在共享屏幕，先停止共享再开摄像头' : '摄像头（V）'"
+          @click="run(toggleCam)"
+        >
           <span class="dock-icon"><Icon :name="session.camOn ? 'cam' : 'cam-off'" /></span>
           <span class="dock-label">{{ session.camOn ? '关闭视频' : '开启视频' }}</span>
         </button>

@@ -351,6 +351,32 @@ label input, label select { font-size: 14px; font-weight: 400; color: var(--text
   padding: 14px;
 }
 
+/* 共享屏幕提示：本机故意不显示共享画面，避免自捕获递归 */
+.screen-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(76, 141, 255, .38);
+  background: rgba(76, 141, 255, .12);
+  color: var(--text, #e6edf3);
+  font-size: 13px;
+}
+.screen-banner span { flex: 1; min-width: 0; }
+.screen-banner button {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(255, 255, 255, .08);
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.screen-banner button:hover { background: rgba(255, 255, 255, .14); }
+
 /* ============ Tile ============ */
 .tile {
   position: relative;

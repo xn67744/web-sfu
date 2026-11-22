@@ -117,6 +117,8 @@ let rawCamStream = null
 let camStream = null
 let micStream = null
 let screenStream = null
+/** 本次共享是否顶替了摄像头（原来摄像头是开着的）。停共享时据此决定要不要把摄像头接回来。 */
+let screenReplacedCamera = false
 let previewStream = null
 /** 影院本地文件：隐藏 video + captureStream 发布 */
 let cinemaFileVideo = null
@@ -396,8 +398,14 @@ function ensureTile(id, fields) {
       quality: 'auto',
       stats: '',
       prev: null,
+      /** True when inbound video stopped arriving: the element would keep the last frame. */
+      stalled: false,
+      stallTicks: 0,
       rev: 0
     }, fields)
+    // Keep the reactive proxy: tiles are mutated through tileById (outside session.tiles), and
+    // writing to the raw object never fires the rev/stalled watchers behind hasVideo.
+    tile = reactive(tile)
     tileById.set(id, tile)
     if (tile.local) {
       session.tiles.unshift(tile)
@@ -417,6 +425,42 @@ function removeTile(id) {
   session.tiles = session.tiles.filter(t => t.streamId !== id)
   if (session.pinnedId === id) {
     session.pinnedId = null
+  }
+}
+
+/**
+ * Drops one remote track straight from the 'trackUnpublished' notification, without waiting for the
+ * subscriber renegotiation. The last track of a tile takes the tile with it, so the receiver sees the
+ * empty stage instead of a frozen frame from a track nobody sends anymore.
+ */
+function dropRemoteTrack(peerId, trackId) {
+  for (const tile of session.tiles.filter(t => !t.local && t.peerId === peerId)) {
+    const next = tile.tracks.filter(t => t.trackId !== trackId)
+    if (next.length === tile.tracks.length) {
+      continue
+    }
+    tile.tracks = next
+    if (!next.length) {
+      removeTile(tile.streamId)
+    }
+    else {
+      tile.rev++
+    }
+  }
+}
+
+/** Server-side mute (admin) stops the RTP feed: treat a muted video track as "no picture". */
+function setRemoteTrackMuted(peerId, trackId, muted) {
+  for (const tile of session.tiles) {
+    if (tile.local || tile.peerId !== peerId) {
+      continue
+    }
+    const info = tile.tracks.find(t => t.trackId === trackId)
+    if (!info || !!info.muted === !!muted) {
+      continue
+    }
+    info.muted = !!muted
+    tile.rev++
   }
 }
 
@@ -542,8 +586,14 @@ function bindClient(client) {
     }
   })
   client.on('trackPublished', () => refreshPeers())
-  client.on('trackUnpublished', () => refreshPeers())
-  client.on('trackMuted', () => refreshPeers())
+  client.on('trackUnpublished', info => {
+    dropRemoteTrack(info.peerId, info.trackId)
+    refreshPeers()
+  })
+  client.on('trackMuted', info => {
+    setRemoteTrackMuted(info.peerId, info.trackId, info.muted)
+    refreshPeers()
+  })
   client.on('activeSpeaker', s => {
     session.activeSpeaker = s.peerId
     for (const tile of session.tiles) {
@@ -649,9 +699,32 @@ async function updateStats() {
       continue
     }
     const prev = tile.prev || { bytes: sample.bytesReceived, ts: sample.timestamp }
-    const kbps = Math.max(0, Math.round((sample.bytesReceived - prev.bytes) * 8 / Math.max(1, sample.timestamp - prev.ts)))
+    const deltaBytes = sample.bytesReceived - prev.bytes
+    const kbps = Math.max(0, Math.round(deltaBytes * 8 / Math.max(1, sample.timestamp - prev.ts)))
     tile.prev = { bytes: sample.bytesReceived, ts: sample.timestamp }
     tile.stats = (sample.frameWidth || 0) + '×' + (sample.frameHeight || 0) + '  ' + Math.round(sample.framesPerSecond || 0) + ' fps  ' + kbps + ' kbps'
+    trackLiveness(tile, deltaBytes)
+  }
+}
+
+/** Samples of zero inbound bytes before a camera tile is considered dead (1 s each). */
+const STALL_TICKS = 3
+
+/**
+ * A publisher that closes the camera (or dies mid-stream) leaves the receiver track "live" but silent,
+ * and <video> keeps painting the last frame. Hide the picture until bytes flow again.
+ * Screens/movies are skipped: a still image legitimately carries no new frames.
+ */
+function trackLiveness(tile, deltaBytes) {
+  const source = ((tile.tracks || []).find(t => t.kind === 'video') || {}).source || ''
+  const checkable = !source || String(source).startsWith('camera')
+  const paused = tile.paused || (session.cinema.active && session.cinema.paused)
+  const idle = checkable && !paused && deltaBytes <= 0
+  tile.stallTicks = idle ? (tile.stallTicks || 0) + 1 : 0
+  const stalled = tile.stallTicks >= STALL_TICKS
+  if (tile.stalled !== stalled) {
+    tile.stalled = stalled
+    tile.rev++
   }
 }
 
@@ -916,6 +989,10 @@ export async function leave() {
 }
 
 export async function toggleCam() {
+  if (session.screenOn) {
+    // 共享画面正占着摄像头那条轨，此时再开摄像头会多出一条视频轨（Android 端会看不到共享）。
+    throw new Error('正在共享屏幕，先停止共享再开摄像头')
+  }
   if (!session.joined) {
     session.settings.camOn = !session.settings.camOn
     persist()
@@ -1041,34 +1118,127 @@ export async function toggleScreen() {
   if (!session.joined) {
     return
   }
-  if (session.screenOn && screenStream) {
-    const stream = screenStream
-    screenStream = null
-    session.screenOn = false
-    removeTile('local-screen')
-    await session.client.unpublish('screen')
+  if (session.screenOn) {
+    await stopScreenShare()
+    return
+  }
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: { frameRate: 15 },
+    audio: true,
+    // Chrome/Edge 认这两个字段：不给用户选「当前标签页」，也不允许中途换成别的表面。
+    // 整个屏幕仍然可选，那种情况靠本机不渲染来断环。
+    selfBrowserSurface: 'exclude',
+    surfaceSwitching: 'exclude'
+  })
+  const video = stream.getVideoTracks()[0]
+  if (!video) {
     stopStream(stream)
     return
   }
-  screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: true })
-  const tile = ensureTile('local-screen', { local: true, peerId: session.peerId, label: '我（屏幕）', stream: screenStream })
-  tile.stream = screenStream
-  tile.rev++
-  const video = screenStream.getVideoTracks()[0]
-  if (video) {
-    video.addEventListener('ended', () => {
-      if (session.screenOn) {
-        toggleScreen().catch(reportError)
-      }
-    })
-  }
-  await session.client.publish(screenStream, {
-    source: 'screen',
-    maxBitrateKbps: 1500,
-    contentHint: 'detail',
-    temporalLayers: false
+  screenStream = stream
+  video.addEventListener('ended', () => {
+    if (session.screenOn) {
+      stopScreenShare().catch(reportError)
+    }
   })
+  // 本地绝不渲染自己的共享流。共享的多半是这块屏幕，捕获源里就含这个页面，
+  // 页面再把共享画面画出来，下一帧又被捕获，就成了无限镜中镜。
+  if (session.pinnedId === 'local-screen') {
+    session.pinnedId = null
+  }
+  // 共享画面顶替摄像头：换的是同一个 sender 上的轨道，mid 和 source 都不变，
+  // 所以 Android 端（只认 camera 轨）不用改也能看到画面，也不多出一条要协商的轨。
+  const camTrack = camStream && camStream.getVideoTracks()[0]
+  screenReplacedCamera = !!(session.camOn && camTrack)
+  try {
+    if (screenReplacedCamera) {
+      await session.client.replaceTrack(camTrack, video)
+      await session.client.setMaxBitrate(video, 1500).catch(() => {})
+      await releaseCameraForScreen()
+    }
+    else {
+      await session.client.publish(new MediaStream([video]), {
+        source: 'camera',
+        maxBitrateKbps: 1500,
+        contentHint: 'detail',
+        temporalLayers: false
+      })
+    }
+  }
+  catch (e) {
+    screenStream = null
+    session.screenOn = false
+    stopStream(stream)
+    throw e
+  }
+  const audio = stream.getAudioTracks()
+  if (audio.length) {
+    // 系统声音走单独一路 screen-audio，画面已经占了摄像头那条轨。
+    session.client.publish(new MediaStream(audio), { source: 'screen' }).catch(() => {})
+  }
   session.screenOn = true
+}
+
+/** 共享期间把摄像头彻底放掉：设备被占用会亮指示灯，别人也会以为你在拍自己。 */
+async function releaseCameraForScreen() {
+  await stopBlurPipeline()
+  const raw = rawCamStream
+  const out = camStream
+  rawCamStream = null
+  camStream = null
+  stopStream(raw)
+  if (out && out !== raw) {
+    stopStream(out)
+  }
+  removeTile('local-cam')
+  session.camOn = false
+}
+
+export async function stopScreenShare() {
+  const stream = screenStream
+  const video = stream && stream.getVideoTracks()[0]
+  const audio = stream ? stream.getAudioTracks() : []
+  screenStream = null
+  session.screenOn = false
+  for (const track of audio) {
+    try {
+      await session.client.unpublish(track)
+    }
+    catch (e) {
+      // 已经断开
+    }
+  }
+  if (screenReplacedCamera && video) {
+    // 摄像头原本是开着的：重新采集，并换回同一个 sender，画面就接上了。
+    try {
+      rawCamStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: false })
+      const raw = rawCamStream.getVideoTracks()[0]
+      camStream = new MediaStream([raw])
+      await session.client.replaceTrack(video, raw)
+      await session.client.setMaxBitrate(raw, Number(session.settings.maxBitrateKbps)).catch(() => {})
+      if (session.settings.backgroundEffect !== 'off') {
+        await applyCameraOutput()
+      }
+      const tile = ensureTile('local-cam', { local: true, peerId: session.peerId, label: '我（摄像头）', stream: camStream })
+      tile.stream = camStream
+      tile.rev++
+      session.camOn = true
+    }
+    catch (e) {
+      reportError(e)
+    }
+  }
+  else if (video) {
+    try {
+      await session.client.unpublish(video)
+    }
+    catch (e) {
+      // 已经断开
+    }
+  }
+  screenReplacedCamera = false
+  stopStream(stream)
+  removeTile('local-screen')
 }
 
 async function swapTrack(stream, kind, constraints, source) {

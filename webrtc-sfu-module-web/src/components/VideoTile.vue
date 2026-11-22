@@ -15,6 +15,7 @@
       <span v-if="tile.local && !String(tile.label).startsWith('我')" class="tag">我</span>
       <span v-if="pinned" class="tag accent">已固定</span>
       <span v-if="tile.paused" class="tag warn">已暂停</span>
+      <span v-else-if="tile.stalled" class="tag warn">无画面</span>
       <span v-if="recording" class="tag rec">录制中</span>
     </div>
     <div v-if="tile.stats && !compact" class="info">{{ tile.stats }}</div>
@@ -66,14 +67,23 @@ const el = ref(null)
 // Depend on tile.rev / tracks: MediaStream.addTrack does not change the stream
 // reference, so a stream-only computed stays stale and the avatar covers real video
 // (e.g. name "xn1" shows a big "x" while inbound stats still update).
+/** Server-side mute flag of a receiver track ('trackMuted'), so a muted feed does not freeze on screen. */
+function mutedByPeer(track) {
+  const info = (props.tile.tracks || []).find(i => i.track === track)
+  return !!(info && info.muted)
+}
 const hasVideo = computed(() => {
   void props.tile.rev
   void props.tile.tracks
+  // Inbound video stopped arriving: keep the avatar instead of the frozen last frame.
+  if (props.tile.stalled) {
+    return false
+  }
   const stream = props.tile.stream
   if (!stream) {
     return false
   }
-  return stream.getVideoTracks().some(t => t.readyState !== 'ended' && t.enabled)
+  return stream.getVideoTracks().some(t => t.readyState !== 'ended' && t.enabled && !mutedByPeer(t))
 })
 const initial = computed(() => {
   const raw = (props.tile.label || '?').replace(/^我（[^）]+）/, '我')

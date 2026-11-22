@@ -312,6 +312,18 @@
 					this._reconnectTimer = null;
 					this.emit('kicked', data);
 					break;
+				case 'trackUnpublished': {
+					// The publisher stopped sending: drop the receiver track now. Waiting for the follow-up
+					// offer (which may never come) leaves the element painting the last frame, and keeping
+					// the entry in _remote would hide the track when the publisher comes back on the same mid.
+					const pair = this._remoteByTrackId(data.trackId);
+					if (pair) {
+						this._remote.delete(pair.mid);
+						this._detachRemote(pair.info);
+					}
+					this.emit('trackUnpublished', data);
+					break;
+				}
 				default:
 					this.emit(msg.method, data);
 			}
@@ -556,6 +568,18 @@
 				this._remote.set(mid, full);
 				this.emit('track', full);
 			}
+		}
+
+		_remoteByTrackId(trackId) {
+			if (!trackId) {
+				return null;
+			}
+			for (const [mid, info] of this._remote) {
+				if (info.trackId === trackId) {
+					return { mid, info };
+				}
+			}
+			return null;
 		}
 
 		_detachRemote(info) {
