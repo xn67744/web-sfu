@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Downloads the weights server.py reads from ./models.
 # Ubuntu / macOS counterpart of download-models.ps1; the model list is identical, keep them in sync.
-# Hugging Face's own client stalls on the large files here; curl does not. Re-runnable: files are
-# fetched with resume (-C -) and an already complete file just gets skipped by curl.
+# Hugging Face's own client stalls on the large files here; curl does not. Re-runnable: a file whose
+# size already matches Content-Length is skipped. Do not use "curl -C -": hf-mirror.com rejects
+# Range requests (curl exit 33) as soon as a partial file exists.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,13 +15,23 @@ mkdir -p "$root"
 size_of() { wc -c < "$1" | tr -d ' '; }
 
 fetch() {
-  local repo="$1" dir="$2" file="$3" url
+  local repo="$1" dir="$2" file="$3" url dest part remote
   mkdir -p "$root/$dir"
   url="$mirror/$repo/resolve/main/$file"
+  dest="$root/$dir/$file"
+  part="$dest.part"
   echo "GET $dir/$file"
-  curl -L --fail --retry 8 --retry-delay 2 --retry-all-errors -C - --silent --show-error \
-    -o "$root/$dir/$file" "$url"
-  echo "OK $(( $(size_of "$root/$dir/$file") / 1048576 )) MB  $file"
+  remote="$(curl -sI -L --max-time 30 "$url" | awk 'tolower($1)=="content-length:" {n=$2} END {print n}' | tr -d '\r' || true)"
+  if [[ -n "$remote" && -f "$dest" && "$(size_of "$dest")" == "$remote" ]]; then
+    echo "SKIP $file (already complete)"
+    return 0
+  fi
+  rm -f "$part"
+  curl -L --fail --retry 8 --retry-delay 2 --retry-all-errors \
+    --connect-timeout 30 --silent --show-error \
+    -o "$part" "$url"
+  mv -f "$part" "$dest"
+  echo "OK $(( $(size_of "$dest") / 1048576 )) MB  $file"
 }
 
 # Opus-MT: the fallback translator, and what SPEECH_MT=marian uses.

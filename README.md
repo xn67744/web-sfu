@@ -103,7 +103,8 @@ cd webrtc-sfu-module-web && npm install && npm run dev
 ```
 
 跨机器访问时增加 `--sfu.ice.announced-ip=<可达IP>`。  
-完整部署、影院、虚化、Nginx、排障见 **[操作手册](docs/OPERATION.md)**。
+Ubuntu 22.04 首次上机（非 Docker、含翻译/3D sidecar）见 **[首次部署指南](docs/部署文档/首次部署-Ubuntu22.04.md)**。  
+日常操作、影院、虚化、Nginx、排障见 **[操作手册](docs/OPERATION.md)**。
 
 **功能怎么用**（带界面截图与逐步操作）见 **[使用手册](docs/MTI-SFU使用手册.docx)**：大厅进门 → 会中基本操作 → 画面布局与观看控制 → 背景虚化 → 屏幕共享 → 录制与快照 → 影院放映（含文档朗读）→ 手机端参会 → 成员管理 → 实时翻译 → SIP 外呼与外部流 → 连接统计 → 故障速查。
 
