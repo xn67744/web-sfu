@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -36,6 +38,12 @@ final class FfmpegHlsRelay implements AutoCloseable {
 
 	/** ffmpeg lines kept for the failure message. */
 	private static final int TAIL_LINES = 12;
+
+	/** Socket timeout for the RTSP demuxer, in microseconds. */
+	private static final String SOCKET_TIMEOUT_US = "15000000";
+
+	/** ffmpeg binary path -> RTSP timeout flag it understands ("" = none). Probed once, then reused. */
+	private static final Map<String, String> RTSP_TIMEOUT_FLAGS = new ConcurrentHashMap<>();
 
 	enum Mode {
 		/** Copy the source codecs; only the container changes. */
@@ -78,12 +86,51 @@ final class FfmpegHlsRelay implements AutoCloseable {
 		}
 	}
 
+	/**
+	 * Reads {@code ffmpeg -h demuxer=rtsp} once per binary to learn which socket-timeout flag it accepts:
+	 * 4.x uses {@code -stimeout}, 7.x renamed it to {@code -timeout}, and passing an unknown flag makes ffmpeg
+	 * exit before it ever opens the stream.
+	 */
+	private static String rtspTimeoutOption(String ffmpegPath) {
+		return RTSP_TIMEOUT_FLAGS.computeIfAbsent(ffmpegPath, path -> {
+			try {
+				Process p = new ProcessBuilder(path, "-hide_banner", "-h", "demuxer=rtsp")
+						.redirectErrorStream(true)
+						.start();
+				StringBuilder help = new StringBuilder();
+				try (BufferedReader r = new BufferedReader(
+						new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+					String line;
+					while ((line = r.readLine()) != null) {
+						help.append(line).append('\n');
+					}
+				}
+				if (!p.waitFor(5, TimeUnit.SECONDS)) {
+					p.destroyForcibly();
+				}
+				if (help.indexOf("-stimeout") >= 0) {
+					return "-stimeout";
+				}
+				if (help.indexOf("-timeout") >= 0) {
+					return "-timeout";
+				}
+				LOG.info("ffmpeg {} exposes no RTSP socket timeout; relying on the relay watchdog", path);
+			}
+			catch (Exception e) {
+				LOG.debug("rtsp option probe failed for {}: {}", path, e.toString());
+			}
+			return "";
+		});
+	}
+
 	static FfmpegHlsRelay start(String ffmpegPath, String url, Duration readyTimeout, Mode mode, String rtspTransport)
 			throws IOException, InterruptedException {
 		Path workDir = Files.createTempDirectory("sfu-relay-");
 		Path playlist = workDir.resolve("index.m3u8");
 
-		ProcessBuilder pb = new ProcessBuilder(command(ffmpegPath, url, playlist, mode, rtspTransport));
+		List<String> cmd = command(ffmpegPath, url, playlist, mode, rtspTransport);
+		LOG.info("FFmpeg relay start ({}): {}", mode, String.join(" ", cmd));
+		ProcessBuilder pb = new ProcessBuilder(cmd);
 		pb.redirectErrorStream(true);
 		Process process = pb.start();
 		Deque<String> tail = new ArrayDeque<>();
@@ -134,13 +181,18 @@ final class FfmpegHlsRelay implements AutoCloseable {
 		cmd.add("-hide_banner");
 		cmd.add("-loglevel");
 		cmd.add("warning");
-		cmd.add("-rw_timeout");
-		cmd.add("15000000");
 		if (url.toLowerCase(Locale.ROOT).startsWith("rtsp")) {
 			String transport = rtspTransport == null ? "" : rtspTransport.trim().toLowerCase(Locale.ROOT);
 			if ("tcp".equals(transport) || "udp".equals(transport)) {
 				cmd.add("-rtsp_transport");
 				cmd.add(transport);
+			}
+			// The socket-timeout flag is version specific and must be probed: ffmpeg 4.4 rejects the generic
+			// "-rw_timeout" outright ("Option rw_timeout not found") and exits before touching the network.
+			String timeoutOption = rtspTimeoutOption(ffmpegPath);
+			if (!timeoutOption.isEmpty()) {
+				cmd.add(timeoutOption);
+				cmd.add(SOCKET_TIMEOUT_US);
 			}
 		}
 		cmd.add("-i");
