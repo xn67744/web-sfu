@@ -2,7 +2,7 @@
   <div class="room" :class="['mode-' + mode, { 'side-open': sideOpen }]">
     <header class="topbar">
       <div class="top-left">
-        <img class="brand-logo" :src="logoSrc" width="36" height="36" alt="MTI">
+        <img class="brand-logo" :src="logoSrc" width="36" height="36" alt="图云">
         <div class="room-title">
           <div class="room-name">
             <strong>{{ session.roomId }}</strong>

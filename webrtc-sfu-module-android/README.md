@@ -1,6 +1,6 @@
 # webrtc-sfu-module-android
 
-Android 客户端：进 **MTI SFU** 开会，并可经 SFU **SipBridge** 当话机外呼/挂断。信令协议与 Web 一致（**v2**）。
+Android 客户端：进 **图云 SFU** 开会，并可经 SFU **SipBridge** 当话机外呼/挂断。信令协议与 Web 一致（**v2**）。
 
 | 项 | 说明 |
 |---|---|

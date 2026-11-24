@@ -12,6 +12,20 @@ PCM ─► 80Hz 高通 ─► Silero-VAD ─► 分段 ─► 降噪 + AGC ─�
 
 分段、识别、翻译、配音在四个队列里各自跑，配音慢了只会丢语音，不会拖住字幕。
 
+## 环境条件
+
+| 项 | 要求 | 说明 |
+|---|---|---|
+| Python | **3.10+**（建议 3.11 / 3.12） | 依赖见 `requirements.txt` / `requirements-gpu.txt` |
+| GPU | NVIDIA，显存 **≥ 8 GB** | 三个模型常驻约 6–7 GB；只有 6 GB 时设 `SPEECH_MT=marian` |
+| 驱动 | 支持 CUDA 12.8（`nvidia-smi` 的 CUDA Version ≥ 12.8，驱动 R570+） | 装的是 cu128 wheel |
+| 磁盘 | 约 **7 GB** | Opus-MT 1.2 GB + SenseVoice 1 GB + Qwen 3 GB + CosyVoice 2 GB |
+| 端口 | `9108`（WebSocket） | 只给 SFU 连，不要暴露到公网 |
+| 系统依赖 | 无必须项（PCM 由 SFU 直接送入）；`ffmpeg` 仅在处理音频文件时需要 | — |
+| 必需服务 | `webrtc-sfu-server`，且 `sfu.translation.sidecar-url` 指向本服务 | 默认 `ws://127.0.0.1:9108/v1/stream` |
+
+完整部署步骤（含 SFU 侧配置与排障）见 [docs/TRANSLATION.md](../../docs/TRANSLATION.md)。
+
 ## 变量
 
 | 变量 | 默认 | 含义 |
@@ -68,6 +82,46 @@ PyPI 上的 `torch` 是 CPU 版，装上之后日志会是 `CUDA is not availabl
 `download-models.ps1` / `.sh` 会先拉 Qwen2.5-1.5B。它失败也不影响启动：`SPEECH_MT=auto` 会自动退回已经下载好的 Opus-MT。
 
 延迟参考（RTX 4070 Laptop，单路）：一句话结束到字幕约 0.6–1.2 秒，语音再晚 0.5–1.5 秒；连续长句按软断句 6 秒左右开始出。
+
+**CosyVoice-300M-SFT 两个下载脚本都不包含**，需要手工补一次，否则中文配音只有字幕（英文会退到 MMS）：
+
+```bash
+python -c "from modelscope.hub.snapshot_download import snapshot_download; \
+snapshot_download('iic/CosyVoice-300M-SFT', local_dir='models/cosyvoice-300m-sft')"
+```
+
+`server.py` 会校验 `models/cosyvoice-300m-sft/llm.pt` ≥ 500 MB，不合格时只出字幕、不报错退出。
+
+## 第三方源码（CosyVoice / Matcha-TTS）
+
+`third_party/` 同样不入库（根 `.gitignore` 已忽略），首次需要放一次。目录名不能改——`server.py` 按固定路径注入 `sys.path`：
+
+```bash
+cd tools/speech-translate
+mkdir -p third_party && cd third_party
+git clone --depth 1 https://github.com/FunAudioLLM/CosyVoice.git CosyVoice-main
+git clone --depth 1 https://github.com/shivammehta25/Matcha-TTS.git Matcha-TTS-main
+```
+
+CosyVoice 的 Python 依赖比本目录的 `requirements-gpu.txt` 多（`conformer`、`HyperPyYAML`、`librosa`、`wetext`、`x-transformers` 等，完整清单见 `CosyVoice-main/requirements.txt`）。缺哪个会在日志里以 `ModuleNotFoundError` 指出，装上后重启即可；装不上时只是配音退化为“只有字幕”，识别与翻译不受影响。
+
+## 启动与验证
+
+```bash
+python server.py          # 监听 ws://127.0.0.1:9108/v1/stream
+```
+
+就绪日志应包含：
+
+```text
+translation will use NVIDIA GeForce ... GPU
+VAD: silero
+translator ready: Qwen2.5-1.5B-Instruct
+warmup asr ok / mt ok / tts ok
+listening on ws://127.0.0.1:9108/v1/stream engine=cuda
+```
+
+`engine=mock` 是提示音模式；出现 `CUDA is not available` 说明装成了 CPU 版 torch。
 
 ## 依赖缺失时的行为
 

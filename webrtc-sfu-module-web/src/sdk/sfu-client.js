@@ -1,5 +1,5 @@
 /*
- * Browser SDK for the MTI SFU (signaling protocol v2).
+ * Browser SDK for the 图云 SFU (signaling protocol v2).
  *
  *   const client = new SfuClient({ url: 'wss://host/ws', room: 'demo', name: 'alice' });
  *   client.on('track', e => attach(e.stream));

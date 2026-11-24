@@ -1,4 +1,4 @@
-# MTI WebRTC SFU 2.0 设计文档
+# 图云 WebRTC SFU 2.0 设计文档
 
 > 模块：`webrtc-sfu-server`；底座：webrtc-java **0.20.0**（原系统基于 0.6.0）；运行时：Java 17+，Spring Boot 3.4  
 > 文档索引：[README.md](README.md) · 开发指南：[DEVELOPER.md](DEVELOPER.md) · 仓库总览：[../../../../README.md](../../../../README.md)
