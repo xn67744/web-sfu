@@ -7,6 +7,8 @@
 | [USER-GUIDE.md](USER-GUIDE.md) | 最终用户 / 实施 | 使用手册的 Markdown 版，内容与 docx 一致，便于网页查看与检索 |
 | [screenshots/](screenshots) | 文档维护者 | 手册引用的 25 张界面截图（桌面 1440×900 / 手机 390×844） |
 | [OPERATION.md](OPERATION.md) | 运维 / 测试 / 使用方 | **操作手册**：安装、开会、影院、虚化、WHIP、排障 |
+| [部署文档/首次部署-Ubuntu22.04.md](部署文档/首次部署-Ubuntu22.04.md) | 运维 / 实施 | **首次部署（非 Docker）**：Ubuntu 22.04、跳过 SIP、翻译 + 3D sidecar、systemd、Nginx |
+| [部署文档/](部署文档/) | 运维 | 部署文档索引 |
 | [TRANSLATION.md](TRANSLATION.md) | 研发 / 运维 | **实时翻译**：架构、信令对接、GPU sidecar 部署 |
 | [../webrtc-sfu-module-java/webrtc-sfu-server/docs/DESIGN.md](../webrtc-sfu-module-java/webrtc-sfu-server/docs/DESIGN.md) | 研发 | 服务端架构与协议 v2 |
 | [../webrtc-sfu-module-java/webrtc-sfu-server/docs/DEVELOPER.md](../webrtc-sfu-module-java/webrtc-sfu-server/docs/DEVELOPER.md) | 研发 | 服务端如何改代码、测、避坑 |
