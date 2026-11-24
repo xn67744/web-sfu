@@ -439,11 +439,21 @@ public class SfuProperties {
 		/** Local directory that file ingest paths are resolved against; URLs (rtsp://, http://) are passed through. */
 		private String mediaDir = "media";
 		/**
-		 * Optional path to a system FFmpeg binary that includes RTMP (e.g. {@code ffmpeg} on PATH, or an absolute
-		 * path). When set, {@code rtmp://} / {@code rtmps://} ingest is remuxed to local HLS for MediaFileSource.
-		 * Empty = RTMP only works via HTTP-FLV/HLS fallbacks.
+		 * Optional path to a system FFmpeg binary (e.g. {@code ffmpeg} on PATH, or an absolute path). When set it
+		 * is used as a fallback when the bundled FFmpeg cannot open a network source: {@code rtmp://} is remuxed,
+		 * anything else (MPEG-4 Part 2 / MJPEG cameras, lossy RTSP) is transcoded to H.264/AAC HLS.
+		 * Empty = only the codecs/protocols of webrtc-java-media work.
 		 */
 		private String ffmpegPath = "";
+
+		/**
+		 * Send {@code rtsp://} ingest through the external FFmpeg relay first instead of always burning the open
+		 * timeout on a bundled decoder that may not support the camera's codec. HTTP/HLS sources are unaffected.
+		 */
+		private boolean preferFfmpeg;
+
+		/** RTSP transport used by the external relay: {@code tcp} survives packet loss, {@code udp}/{@code auto}. */
+		private String rtspTransport = "tcp";
 
 		public Duration getOpenTimeout() {
 			return openTimeout;
@@ -483,6 +493,22 @@ public class SfuProperties {
 
 		public void setFfmpegPath(String ffmpegPath) {
 			this.ffmpegPath = ffmpegPath;
+		}
+
+		public boolean isPreferFfmpeg() {
+			return preferFfmpeg;
+		}
+
+		public void setPreferFfmpeg(boolean preferFfmpeg) {
+			this.preferFfmpeg = preferFfmpeg;
+		}
+
+		public String getRtspTransport() {
+			return rtspTransport;
+		}
+
+		public void setRtspTransport(String rtspTransport) {
+			this.rtspTransport = rtspTransport;
 		}
 	}
 

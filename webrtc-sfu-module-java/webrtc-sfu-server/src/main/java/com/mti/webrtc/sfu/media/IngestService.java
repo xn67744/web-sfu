@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,11 +69,18 @@ public class IngestService {
 				});
 	}
 
-	/** Opened media plus optional external FFmpeg RTMP→HLS relay that must be closed with the ingest. */
+	/** Opened media plus the optional external FFmpeg→HLS relay that must be closed with the ingest. */
 	private record Opened(MediaFileSource source, AutoCloseable relay) {
 	}
 
 	private Opened open(String url) {
+		String ffmpeg = ffmpegPath();
+		if (ffmpeg != null && isRtsp(url) && props.getIngest().isPreferFfmpeg()) {
+			Opened relayed = openViaFfmpeg(url, relayMode(url), ffmpeg);
+			if (relayed != null) {
+				return relayed;
+			}
+		}
 		List<String> candidates = openCandidates(url);
 		Exception last = null;
 		for (String candidate : candidates) {
@@ -87,33 +95,82 @@ public class IngestService {
 				LOG.warn("Ingest open failed for {}: {}", candidate, e.toString());
 			}
 		}
-		if (isRtmp(url)) {
-			Opened viaFfmpeg = openRtmpViaFfmpeg(url);
+		if (ffmpeg != null) {
+			Opened viaFfmpeg = openViaFfmpeg(url, relayMode(url), ffmpeg);
 			if (viaFfmpeg != null) {
 				return viaFfmpeg;
 			}
 		}
-		String detail = last == null ? "unknown error" : last.getMessage();
-		if (isRtmp(url)) {
-			String ffmpeg = props.getIngest().getFfmpegPath();
-			boolean hasFfmpeg = ffmpeg != null && !ffmpeg.isBlank() && RtmpFfmpegRelay.isAvailable(ffmpeg.trim());
-			throw new SfuException("INGEST",
-					"无法打开 RTMP（内置解码器无 RTMP 协议）。"
-							+ (hasFfmpeg ? " 外部 FFmpeg 转拉也失败: " + detail
-									: " 请改用 HTTP-FLV/HLS/RTSP，或安装带 RTMP 的 FFmpeg 并设置 sfu.ingest.ffmpeg-path=ffmpeg。"
-											+ " 已尝试: " + candidates + (detail == null ? "" : "；末次错误: " + detail)));
+		throw new SfuException("INGEST", describeFailure(url, last, ffmpeg, candidates));
+	}
+
+	private String ffmpegPath() {
+		String path = props.getIngest().getFfmpegPath();
+		return path == null || path.isBlank() ? null : path.trim();
+	}
+
+	private static boolean isNetwork(String url) {
+		return url != null && url.contains("://");
+	}
+
+	private static boolean isRtsp(String url) {
+		return url != null && url.toLowerCase(Locale.ROOT).startsWith("rtsp");
+	}
+
+	/** RTMP has to be remuxed (no protocol in the bundle); everything else may need real transcoding. */
+	private static FfmpegHlsRelay.Mode relayMode(String url) {
+		return isRtmp(url) ? FfmpegHlsRelay.Mode.REMUX : FfmpegHlsRelay.Mode.TRANSCODE;
+	}
+
+	private String describeFailure(String url, Exception last, String ffmpeg, List<String> candidates) {
+		String detail = last == null ? "unknown error" : String.valueOf(last.getMessage());
+		String lower = detail.toLowerCase(Locale.ROOT);
+		StringBuilder sb = new StringBuilder("cannot open ").append(url).append(": ").append(detail);
+		if (lower.contains("decoder") || lower.contains("pixel format") || lower.contains("sample format")
+				|| lower.contains("codec")) {
+			sb.append("。内置 FFmpeg 只有 WebRTC 需要的解码器，MPEG-4 Part2 / MJPEG 摄像机常见此错；"
+					+ "请把摄像机主/子码流改为 H.264，或设置 sfu.ingest.ffmpeg-path 让其自动转码");
 		}
-		throw new SfuException("INGEST", "cannot open " + url + ": " + detail);
+		else if (lower.contains("5xx") || lower.contains("500") || lower.contains("server error")) {
+			sb.append("。摄像机拒绝了 RTSP 请求（5XX）：多为会话数已满、openUrl 令牌失效或通道号不存在，"
+					+ "先用 VLC/ffplay 确认该 URL 可播");
+		}
+		else if (lower.contains("timed out") || lower.contains("timeout")) {
+			sb.append("。拉流超时：检查摄像机 RTSP 端口与网络；UDP 丢包严重时走外部 FFmpeg 并设置 "
+					+ "sfu.ingest.rtsp-transport=tcp");
+		}
+		if (isNetwork(url)) {
+			sb.append(ffmpeg == null
+					? "；未配置 sfu.ingest.ffmpeg-path，无法回退到外部 FFmpeg 转码"
+					: "；外部 FFmpeg 回退也失败，详见 sfu-ffmpeg-relay 日志");
+		}
+		if (isRtmp(url)) {
+			sb.append("；已尝试: ").append(candidates);
+		}
+		return sb.toString();
 	}
 
 	private Opened openOne(String candidate, String viaLabel) throws Exception {
 		String resolved = resolve(candidate);
 		MediaFileSource source = new MediaFileSource(resolved, props.getIngest().getOpenTimeout(),
 				props.getIngest().isHardwareDecoding());
-		MediaInfo info = source.getInfo();
-		if (!info.hasVideo() && !info.hasAudio()) {
-			source.close();
-			throw new SfuException("INGEST", "no audio or video in " + candidate);
+		MediaInfo info;
+		try {
+			info = source.getInfo();
+			if (!info.hasVideo() && !info.hasAudio()) {
+				throw new SfuException("INGEST", "no audio or video in " + candidate);
+			}
+		}
+		catch (Exception e) {
+			// A half-open RTSP session still uses one of the camera's slots; release it before the next attempt,
+			// otherwise retries end in "Server returned 5XX" (too many sessions).
+			try {
+				source.close();
+			}
+			catch (Throwable ignore) {
+				// ignore
+			}
+			throw e;
 		}
 		if (viaLabel != null) {
 			LOG.info("Ingest opened via {}: {}", viaLabel, info);
@@ -124,35 +181,32 @@ public class IngestService {
 		return new Opened(source, null);
 	}
 
-	private Opened openRtmpViaFfmpeg(String rtmpUrl) {
-		String ffmpeg = props.getIngest().getFfmpegPath();
-		if (ffmpeg == null || ffmpeg.isBlank()) {
-			return null;
-		}
-		ffmpeg = ffmpeg.trim();
-		if (!RtmpFfmpegRelay.isAvailable(ffmpeg)) {
+	private Opened openViaFfmpeg(String url, FfmpegHlsRelay.Mode mode, String ffmpeg) {
+		if (!FfmpegHlsRelay.isAvailable(ffmpeg)) {
 			LOG.warn("sfu.ingest.ffmpeg-path={} is set but not runnable", ffmpeg);
 			return null;
 		}
-		RtmpFfmpegRelay relay = null;
+		Duration timeout = mode == FfmpegHlsRelay.Mode.TRANSCODE
+				? props.getIngest().getOpenTimeout().plusSeconds(10) : props.getIngest().getOpenTimeout();
+		FfmpegHlsRelay relay = null;
 		try {
-			relay = RtmpFfmpegRelay.start(ffmpeg, rtmpUrl, props.getIngest().getOpenTimeout());
+			relay = FfmpegHlsRelay.start(ffmpeg, url, timeout, mode, props.getIngest().getRtspTransport());
 			MediaFileSource source = new MediaFileSource(relay.playlist().toAbsolutePath().toString(),
 					props.getIngest().getOpenTimeout(), props.getIngest().isHardwareDecoding());
 			MediaInfo info = source.getInfo();
 			if (!info.hasVideo() && !info.hasAudio()) {
 				source.close();
 				relay.close();
-				throw new SfuException("INGEST", "ffmpeg HLS has no audio/video for " + rtmpUrl);
+				throw new SfuException("INGEST", "ffmpeg HLS has no audio/video for " + url);
 			}
-			LOG.info("Ingest opened RTMP via external ffmpeg → {}: {}", relay.playlist(), info);
+			LOG.info("Ingest opened {} via external ffmpeg ({}): {}", url, mode, info);
 			return new Opened(source, relay);
 		}
 		catch (Exception e) {
 			if (relay != null) {
 				relay.close();
 			}
-			LOG.warn("RTMP via ffmpeg failed for {}: {}", rtmpUrl, e.toString());
+			LOG.warn("FFmpeg {} relay failed for {}: {}", mode, url, e.toString());
 			return null;
 		}
 	}

@@ -83,9 +83,15 @@ sfu:
     open-timeout: 10s
     hardware-decoding: false
     media-dir: media
-    # 内置解码器通常无 RTMP。要播 rtmp:// 时安装带 RTMP 的 FFmpeg，并填写路径（或 "ffmpeg" 走 PATH）：
-    # ffmpeg-path: ffmpeg
+    # 内置 FFmpeg（webrtc-java-media）只有 WebRTC 需要的协议与编解码：无 RTMP，且没有 MPEG-4 Part2 / MJPEG 解码器。
+    # 设置外部 FFmpeg 后，内置打不开的网络流会自动回退：rtmp 走转封装，其余（如 mpeg4 摄像机）转码成 H.264/AAC HLS。
+    # 填 "ffmpeg" 走 PATH，或填绝对路径；留空则不回退。
     ffmpeg-path: ""
+    # true = rtsp:// 直接交给外部 FFmpeg（可强制 TCP 抗丢包，省掉内置解码器必然失败的等待）；
+    # false = 先试内置解码器，失败再回退。只影响 rtsp://，HTTP/HLS 源永远先走内置解码器。
+    prefer-ffmpeg: false
+    # 外部 FFmpeg 拉 RTSP 的传输方式：tcp（推荐，摄像机走 UDP 丢包时必用）/ udp / auto
+    rtsp-transport: tcp
 
   motion:
     enabled: false
