@@ -10,7 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -31,6 +33,9 @@ import java.util.concurrent.TimeUnit;
 final class FfmpegHlsRelay implements AutoCloseable {
 
 	private static final Logger LOG = LoggerFactory.getLogger(FfmpegHlsRelay.class);
+
+	/** ffmpeg lines kept for the failure message. */
+	private static final int TAIL_LINES = 12;
 
 	enum Mode {
 		/** Copy the source codecs; only the container changes. */
@@ -81,25 +86,46 @@ final class FfmpegHlsRelay implements AutoCloseable {
 		ProcessBuilder pb = new ProcessBuilder(command(ffmpegPath, url, playlist, mode, rtspTransport));
 		pb.redirectErrorStream(true);
 		Process process = pb.start();
-		Thread drain = new Thread(() -> drain(process), "sfu-ffmpeg-relay");
+		Deque<String> tail = new ArrayDeque<>();
+		Thread drain = new Thread(() -> drain(process, tail), "sfu-ffmpeg-relay");
 		drain.setDaemon(true);
 		drain.start();
 
 		long deadline = System.nanoTime() + readyTimeout.toNanos();
 		while (System.nanoTime() < deadline) {
 			if (!process.isAlive()) {
+				drain.join(500);  // let the drain thread collect ffmpeg's last words
+				String detail = tailText(tail);
 				deleteQuietly(workDir);
-				throw new IOException("ffmpeg exited before the HLS playlist was ready for " + url);
+				throw new IOException("ffmpeg exited before the HLS playlist was ready for " + url
+						+ (detail.isEmpty() ? "" : ": " + detail));
 			}
-			if (Files.isRegularFile(playlist) && Files.size(playlist) > 0) {
-				LOG.info("FFmpeg relay ready ({}): {} -> {}", mode, url, playlist);
-				return new FfmpegHlsRelay(process, workDir, playlist);
+			try {
+				if (Files.isRegularFile(playlist) && Files.size(playlist) > 0) {
+					LOG.info("FFmpeg relay ready ({}): {} -> {}", mode, url, playlist);
+					return new FfmpegHlsRelay(process, workDir, playlist);
+				}
+			}
+			catch (IOException e) {
+				// playlist is being rotated right now; try again on the next tick
 			}
 			Thread.sleep(200);
 		}
 		process.destroyForcibly();
+		drain.join(500);
+		String detail = tailText(tail);
 		deleteQuietly(workDir);
-		throw new IOException("timed out waiting for HLS from ffmpeg for " + url);
+		throw new IOException("timed out waiting for HLS from ffmpeg for " + url
+				+ (detail.isEmpty() ? "" : ": " + detail));
+	}
+
+	/** Keeps the last few ffmpeg lines so a failure explains itself instead of just saying "exited". */
+	private static String tailText(Deque<String> tail) {
+		List<String> lines;
+		synchronized (tail) {
+			lines = new ArrayList<>(tail);
+		}
+		return String.join(" | ", lines);
 	}
 
 	static List<String> command(String ffmpegPath, String url, Path playlist, Mode mode, String rtspTransport) {
@@ -169,11 +195,17 @@ final class FfmpegHlsRelay implements AutoCloseable {
 		return cmd;
 	}
 
-	private static void drain(Process process) {
+	private static void drain(Process process, Deque<String> tail) {
 		try (BufferedReader r = new BufferedReader(
 				new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
 			String line;
 			while ((line = r.readLine()) != null) {
+				synchronized (tail) {
+					tail.addLast(line.trim());
+					while (tail.size() > TAIL_LINES) {
+						tail.removeFirst();
+					}
+				}
 				LOG.debug("ffmpeg: {}", line);
 			}
 		}

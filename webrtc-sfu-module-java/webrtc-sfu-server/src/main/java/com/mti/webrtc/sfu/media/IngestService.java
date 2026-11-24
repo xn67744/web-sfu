@@ -13,6 +13,7 @@ import dev.onvoid.webrtc.media.player.MediaFileSource;
 import dev.onvoid.webrtc.media.player.MediaInfo;
 import dev.onvoid.webrtc.media.player.MediaPlayerListener;
 import dev.onvoid.webrtc.media.video.VideoTrack;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,17 @@ public class IngestService {
 		this.props = props;
 	}
 
+	/** Makes a wrong/missing application-prod.yml visible at startup instead of on the first failed pull. */
+	@PostConstruct
+	void logConfig() {
+		String ffmpeg = ffmpegPath();
+		LOG.info("Ingest config: ffmpeg-path={} ({}), prefer-ffmpeg={}, rtsp-transport={}, open-timeout={}",
+				ffmpeg == null ? "\"\"" : ffmpeg,
+				ffmpeg == null ? "disabled" : (FfmpegHlsRelay.isAvailable(ffmpeg) ? "runnable" : "NOT RUNNABLE"),
+				props.getIngest().isPreferFfmpeg(), props.getIngest().getRtspTransport(),
+				props.getIngest().getOpenTimeout());
+	}
+
 	public CompletableFuture<Map<String, Object>> start(String roomId, String url, String name, boolean loop) {
 		if (url == null || url.isBlank()) {
 			return CompletableFuture.failedFuture(SfuException.badRequest("url is required"));
@@ -75,11 +87,14 @@ public class IngestService {
 
 	private Opened open(String url) {
 		String ffmpeg = ffmpegPath();
+		StringBuilder relayError = new StringBuilder();
+		boolean relayTried = false;
 		if (ffmpeg != null && isRtsp(url) && props.getIngest().isPreferFfmpeg()) {
-			Opened relayed = openViaFfmpeg(url, relayMode(url), ffmpeg);
+			Opened relayed = openViaFfmpeg(url, relayMode(url), ffmpeg, relayError);
 			if (relayed != null) {
 				return relayed;
 			}
+			relayTried = true;
 		}
 		List<String> candidates = openCandidates(url);
 		Exception last = null;
@@ -95,13 +110,14 @@ public class IngestService {
 				LOG.warn("Ingest open failed for {}: {}", candidate, e.toString());
 			}
 		}
-		if (ffmpeg != null) {
-			Opened viaFfmpeg = openViaFfmpeg(url, relayMode(url), ffmpeg);
+		// Only retry the relay when it has not already been tried: each attempt spends the stream's session.
+		if (ffmpeg != null && !relayTried) {
+			Opened viaFfmpeg = openViaFfmpeg(url, relayMode(url), ffmpeg, relayError);
 			if (viaFfmpeg != null) {
 				return viaFfmpeg;
 			}
 		}
-		throw new SfuException("INGEST", describeFailure(url, last, ffmpeg, candidates));
+		throw new SfuException("INGEST", describeFailure(url, last, ffmpeg, candidates, relayError.toString()));
 	}
 
 	private String ffmpegPath() {
@@ -122,7 +138,8 @@ public class IngestService {
 		return isRtmp(url) ? FfmpegHlsRelay.Mode.REMUX : FfmpegHlsRelay.Mode.TRANSCODE;
 	}
 
-	private String describeFailure(String url, Exception last, String ffmpeg, List<String> candidates) {
+	private String describeFailure(String url, Exception last, String ffmpeg, List<String> candidates,
+			String relayError) {
 		String detail = last == null ? "unknown error" : String.valueOf(last.getMessage());
 		String lower = detail.toLowerCase(Locale.ROOT);
 		StringBuilder sb = new StringBuilder("cannot open ").append(url).append(": ").append(detail);
@@ -140,9 +157,16 @@ public class IngestService {
 					+ "sfu.ingest.rtsp-transport=tcp");
 		}
 		if (isNetwork(url)) {
-			sb.append(ffmpeg == null
-					? "；未配置 sfu.ingest.ffmpeg-path，无法回退到外部 FFmpeg 转码"
-					: "；外部 FFmpeg 回退也失败，详见 sfu-ffmpeg-relay 日志");
+			if (ffmpeg == null) {
+				sb.append("；未配置 sfu.ingest.ffmpeg-path，无法回退到外部 FFmpeg 转码");
+			}
+			else if (relayError == null || relayError.isEmpty()) {
+				sb.append("；外部 FFmpeg 未执行");
+			}
+			else {
+				String relayed = relayError.length() > 260 ? relayError.substring(0, 260) + "…" : relayError;
+				sb.append("；外部 FFmpeg 也失败: ").append(relayed);
+			}
 		}
 		if (isRtmp(url)) {
 			sb.append("；已尝试: ").append(candidates);
@@ -181,34 +205,61 @@ public class IngestService {
 		return new Opened(source, null);
 	}
 
-	private Opened openViaFfmpeg(String url, FfmpegHlsRelay.Mode mode, String ffmpeg) {
+	private Opened openViaFfmpeg(String url, FfmpegHlsRelay.Mode mode, String ffmpeg, StringBuilder errorOut) {
 		if (!FfmpegHlsRelay.isAvailable(ffmpeg)) {
 			LOG.warn("sfu.ingest.ffmpeg-path={} is set but not runnable", ffmpeg);
+			errorOut.append("外部 FFmpeg 不可执行: ").append(ffmpeg);
 			return null;
 		}
 		Duration timeout = mode == FfmpegHlsRelay.Mode.TRANSCODE
 				? props.getIngest().getOpenTimeout().plusSeconds(10) : props.getIngest().getOpenTimeout();
-		FfmpegHlsRelay relay = null;
-		try {
-			relay = FfmpegHlsRelay.start(ffmpeg, url, timeout, mode, props.getIngest().getRtspTransport());
-			MediaFileSource source = new MediaFileSource(relay.playlist().toAbsolutePath().toString(),
-					props.getIngest().getOpenTimeout(), props.getIngest().isHardwareDecoding());
-			MediaInfo info = source.getInfo();
-			if (!info.hasVideo() && !info.hasAudio()) {
-				source.close();
-				relay.close();
-				throw new SfuException("INGEST", "ffmpeg HLS has no audio/video for " + url);
+		for (String transport : transports(url)) {
+			FfmpegHlsRelay relay = null;
+			try {
+				relay = FfmpegHlsRelay.start(ffmpeg, url, timeout, mode, transport);
+				MediaFileSource source = new MediaFileSource(relay.playlist().toAbsolutePath().toString(),
+						props.getIngest().getOpenTimeout(), props.getIngest().isHardwareDecoding());
+				MediaInfo info = source.getInfo();
+				if (!info.hasVideo() && !info.hasAudio()) {
+					source.close();
+					relay.close();
+					throw new SfuException("INGEST", "ffmpeg HLS has no audio/video for " + url);
+				}
+				LOG.info("Ingest opened {} via external ffmpeg ({}): {}", url, mode, info);
+				return new Opened(source, relay);
 			}
-			LOG.info("Ingest opened {} via external ffmpeg ({}): {}", url, mode, info);
-			return new Opened(source, relay);
-		}
-		catch (Exception e) {
-			if (relay != null) {
-				relay.close();
+			catch (Exception e) {
+				if (relay != null) {
+					relay.close();
+				}
+				String label = transport.isEmpty() ? "auto" : transport;
+				LOG.warn("FFmpeg {} relay failed for {} (transport={}): {}", mode, url, label, e.getMessage());
+				if (errorOut.length() > 0) {
+					errorOut.append("；");
+				}
+				errorOut.append("transport=").append(label).append(": ").append(e.getMessage());
 			}
-			LOG.warn("FFmpeg {} relay failed for {}: {}", mode, url, e.toString());
-			return null;
 		}
+		return null;
+	}
+
+	/**
+	 * TCP survives packet loss on the way to a camera, but some RTSP servers or NAT forwards only accept UDP,
+	 * so the other transport is tried once before giving up.
+	 */
+	private List<String> transports(String url) {
+		if (!isRtsp(url)) {
+			return List.of("");
+		}
+		String configured = props.getIngest().getRtspTransport();
+		String value = configured == null ? "" : configured.trim().toLowerCase(Locale.ROOT);
+		if ("tcp".equals(value)) {
+			return List.of("tcp", "udp");
+		}
+		if ("udp".equals(value)) {
+			return List.of("udp", "tcp");
+		}
+		return List.of("");
 	}
 
 	/**
