@@ -241,8 +241,11 @@
 
 		// ---------------------------------------------------------------- requests
 
-		/** Sends any protocol method; resolves with its data or rejects with an SfuError. */
-		request(method, data) {
+		/**
+		 * Sends any protocol method; resolves with its data or rejects with an SfuError.
+		 * @param {number} [timeoutMs] overrides the default timeout for slow calls such as startIngest.
+		 */
+		request(method, data, timeoutMs) {
 			return new Promise((resolve, reject) => {
 				if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
 					reject(new SfuError('DISCONNECTED', 'not connected'));
@@ -252,7 +255,7 @@
 				const timer = setTimeout(() => {
 					this._pending.delete(id);
 					reject(new SfuError('TIMEOUT', method + ' timed out'));
-				}, this.opts.requestTimeout);
+				}, timeoutMs || this.opts.requestTimeout);
 				this._pending.set(id, { resolve, reject, timer });
 				this.ws.send(JSON.stringify({ id, method, data: data || {} }));
 			});
@@ -678,7 +681,9 @@
 		}
 
 		startIngest(url, name, loop) {
-			return this.request('startIngest', { url, name, loop: !!loop });
+			// Opening a camera is slow: the server pulls the RTSP stream, transcodes it and primes the first GOP,
+			// which easily passes the 15 s default. 60 s matches the server-side open timeout.
+			return this.request('startIngest', { url, name, loop: !!loop }, 60000);
 		}
 
 		stopIngest(peerId) {

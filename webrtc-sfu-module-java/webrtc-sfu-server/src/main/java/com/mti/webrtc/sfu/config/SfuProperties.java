@@ -455,6 +455,14 @@ public class SfuProperties {
 		/** RTSP transport used by the external relay: {@code tcp} survives packet loss, {@code udp}/{@code auto}. */
 		private String rtspTransport = "tcp";
 
+		/**
+		 * How the external relay hands the stream to the bundled decoder: {@code auto} (default) probes what this
+		 * host accepts and falls back to the other format when one turns out to be unusable; {@code ts} writes
+		 * MPEG-TS into a FIFO (needs {@code mkfifo} plus the mpegts demuxer, which the bundle ships);
+		 * {@code hls} writes an HLS playlist (needs an HLS demuxer, which the current bundle does not ship).
+		 */
+		private String relayFormat = "auto";
+
 		public Duration getOpenTimeout() {
 			return openTimeout;
 		}
@@ -509,6 +517,14 @@ public class SfuProperties {
 
 		public void setRtspTransport(String rtspTransport) {
 			this.rtspTransport = rtspTransport;
+		}
+
+		public String getRelayFormat() {
+			return relayFormat;
+		}
+
+		public void setRelayFormat(String relayFormat) {
+			this.relayFormat = relayFormat;
 		}
 	}
 

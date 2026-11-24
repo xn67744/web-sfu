@@ -92,6 +92,12 @@ sfu:
     prefer-ffmpeg: false
     # 外部 FFmpeg 拉 RTSP 的传输方式：tcp（推荐，摄像机走 UDP 丢包时必用）/ udp / auto
     rtsp-transport: tcp
+    # 外部 FFmpeg 交给内置解码器的封装方式：
+    #   auto = 按本机实际能力自动选择（默认）：优先 ts，若本机跑不了（没有 mkfifo / 内置读不了）自动换 hls，反之亦然；
+    #          选中结果会被记住，后续摄像机不再重复试探
+    #   ts   = MPEG-TS 写 FIFO，边写边读、无 EOF（内置 libavformat 带 mpegts 解复用器）
+    #   hls  = 生成 index.m3u8 + 分片（需要内置带 HLS 解复用器；webrtc-java-media 0.20.0 不含，会报 Invalid data）
+    relay-format: auto
 
   motion:
     enabled: false

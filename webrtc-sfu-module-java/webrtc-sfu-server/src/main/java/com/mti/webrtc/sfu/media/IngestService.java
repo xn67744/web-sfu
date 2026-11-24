@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
@@ -42,6 +43,12 @@ public class IngestService {
 	private final SfuProperties props;
 	private final Map<String, Ingest> active = new ConcurrentHashMap<>();
 
+	/**
+	 * Learned while {@code relay-format=auto}: the transport this host's bundled decoder actually accepted, so
+	 * later cameras skip the discovery. Null until the first relay has succeeded (or a format was ruled out).
+	 */
+	private volatile String learnedRelayFormat;
+
 	public IngestService(RoomManager manager, SfuProperties props) {
 		this.manager = manager;
 		this.engine = manager.engine();
@@ -52,11 +59,11 @@ public class IngestService {
 	@PostConstruct
 	void logConfig() {
 		String ffmpeg = ffmpegPath();
-		LOG.info("Ingest config: ffmpeg-path={} ({}), prefer-ffmpeg={}, rtsp-transport={}, open-timeout={}",
+		LOG.info("Ingest config: ffmpeg-path={} ({}), prefer-ffmpeg={}, relay-format={}, rtsp-transport={}, open-timeout={}",
 				ffmpeg == null ? "\"\"" : ffmpeg,
-				ffmpeg == null ? "disabled" : (FfmpegHlsRelay.isAvailable(ffmpeg) ? "runnable" : "NOT RUNNABLE"),
-				props.getIngest().isPreferFfmpeg(), props.getIngest().getRtspTransport(),
-				props.getIngest().getOpenTimeout());
+				ffmpeg == null ? "disabled" : (FfmpegRelay.isAvailable(ffmpeg) ? "runnable" : "NOT RUNNABLE"),
+				props.getIngest().isPreferFfmpeg(), props.getIngest().getRelayFormat(),
+				props.getIngest().getRtspTransport(), props.getIngest().getOpenTimeout());
 	}
 
 	public CompletableFuture<Map<String, Object>> start(String roomId, String url, String name, boolean loop) {
@@ -94,7 +101,9 @@ public class IngestService {
 			if (relayed != null) {
 				return relayed;
 			}
-			relayTried = true;
+			// The relay already spent the camera's session: falling back to the bundled decoder only gets the
+			// leftover RTP (no SPS/PPS), which reports "Decoder not found" and hides the real relay failure.
+			throw new SfuException("INGEST", "cannot open " + url + "：外部 FFmpeg 转码失败: " + relayError);
 		}
 		List<String> candidates = openCandidates(url);
 		Exception last = null;
@@ -134,8 +143,8 @@ public class IngestService {
 	}
 
 	/** RTMP has to be remuxed (no protocol in the bundle); everything else may need real transcoding. */
-	private static FfmpegHlsRelay.Mode relayMode(String url) {
-		return isRtmp(url) ? FfmpegHlsRelay.Mode.REMUX : FfmpegHlsRelay.Mode.TRANSCODE;
+	private static RelayMode relayMode(String url) {
+		return isRtmp(url) ? RelayMode.REMUX : RelayMode.TRANSCODE;
 	}
 
 	private String describeFailure(String url, Exception last, String ffmpeg, List<String> candidates,
@@ -205,39 +214,127 @@ public class IngestService {
 		return new Opened(source, null);
 	}
 
-	private Opened openViaFfmpeg(String url, FfmpegHlsRelay.Mode mode, String ffmpeg, StringBuilder errorOut) {
-		if (!FfmpegHlsRelay.isAvailable(ffmpeg)) {
+	/**
+	 * Relay formats to try, most promising first. An explicit {@code ts}/{@code hls} pins one format;
+	 * {@code auto} prefers whatever this host already proved it can consume and keeps the other as fallback.
+	 */
+	private List<String> relayFormats() {
+		String configured = props.getIngest().getRelayFormat();
+		String value = configured == null ? "" : configured.trim().toLowerCase(Locale.ROOT);
+		if ("ts".equals(value) || "hls".equals(value)) {
+			return List.of(value);
+		}
+		if ("hls".equals(learnedRelayFormat)) {
+			return List.of("hls", "ts");
+		}
+		return List.of("ts", "hls");
+	}
+
+	private FfmpegRelay startRelay(String format, String ffmpeg, String url, Duration timeout, RelayMode mode,
+			String transport) throws IOException, InterruptedException {
+		if ("hls".equals(format)) {
+			return FfmpegHlsRelay.start(ffmpeg, url, timeout, mode, transport);
+		}
+		return FfmpegTsRelay.start(ffmpeg, url, timeout, mode, transport);
+	}
+
+	/**
+	 * Whether a failure means "this host cannot read what that format writes". Only then is switching format
+	 * worthwhile: the camera was touched just once, so no second session is spent on the same URL.
+	 *
+	 * <p>Deliberately narrow: a stream whose codec parameters cannot be parsed ({@code VOL Header truncated},
+	 * {@code Could not find codec parameters}, {@code header damaged}) or that times out is broken no matter how
+	 * the relay is packaged, so re-running it with the other format only burns a second camera session and
+	 * stretches the request past the client timeout.
+	 */
+	private static boolean formatUnusable(String format, Exception e, String message) {
+		if (e instanceof RelayUnavailableException) {
+			return true;
+		}
+		String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
+		boolean openFailed = lower.contains("opening '");
+		if ("hls".equals(format)) {
+			// Invalid data on the playlist means the bundled libavformat has no HLS demuxer at all.
+			return openFailed && lower.contains("index.m3u8") && lower.contains("invalid data");
+		}
+		// MPEG-TS is read through a FIFO: only a demuxer-level rejection means this format cannot work here.
+		return openFailed && lower.contains("live.ts") && lower.contains("invalid data");
+	}
+
+	/** The source itself cannot be parsed, so neither the other transport nor the other format will help. */
+	private static boolean streamBroken(String message) {
+		String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
+		return lower.contains("vol header truncated") || lower.contains("could not find codec parameters")
+				|| lower.contains("header damaged") || lower.contains("unspecified pixel format");
+	}
+
+	private void rememberRelayFormat(String format) {
+		if (!format.equals(learnedRelayFormat)) {
+			learnedRelayFormat = format;
+			LOG.info("relay-format=auto: using {} for external FFmpeg relays on this host", format);
+		}
+	}
+
+	private Opened openViaFfmpeg(String url, RelayMode mode, String ffmpeg, StringBuilder errorOut) {
+		if (!FfmpegRelay.isAvailable(ffmpeg)) {
 			LOG.warn("sfu.ingest.ffmpeg-path={} is set but not runnable", ffmpeg);
 			errorOut.append("外部 FFmpeg 不可执行: ").append(ffmpeg);
 			return null;
 		}
-		Duration timeout = mode == FfmpegHlsRelay.Mode.TRANSCODE
-				? props.getIngest().getOpenTimeout().plusSeconds(10) : props.getIngest().getOpenTimeout();
-		for (String transport : transports(url)) {
-			FfmpegHlsRelay relay = null;
-			try {
-				relay = FfmpegHlsRelay.start(ffmpeg, url, timeout, mode, transport);
-				MediaFileSource source = new MediaFileSource(relay.playlist().toAbsolutePath().toString(),
-						props.getIngest().getOpenTimeout(), props.getIngest().isHardwareDecoding());
-				MediaInfo info = source.getInfo();
-				if (!info.hasVideo() && !info.hasAudio()) {
-					source.close();
-					relay.close();
-					throw new SfuException("INGEST", "ffmpeg HLS has no audio/video for " + url);
+		// Transcoding has to analyse a full codec-parameter window before ffmpeg emits the first packet.
+		Duration timeout = mode == RelayMode.TRANSCODE
+				? props.getIngest().getOpenTimeout().plusSeconds(20) : props.getIngest().getOpenTimeout();
+		for (String format : relayFormats()) {
+			boolean skipFormat = false;
+			for (String transport : transports(url)) {
+				FfmpegRelay relay = null;
+				try {
+					relay = startRelay(format, ffmpeg, url, timeout, mode, transport);
+					MediaFileSource source = new MediaFileSource(relay.source().toAbsolutePath().toString(),
+							props.getIngest().getOpenTimeout(), props.getIngest().isHardwareDecoding());
+					MediaInfo info = source.getInfo();
+					if (!info.hasVideo() && !info.hasAudio()) {
+						source.close();
+						relay.close();
+						throw new SfuException("INGEST", "ffmpeg relay has no audio/video for " + url);
+					}
+					rememberRelayFormat(format);
+					LOG.info("Ingest opened {} via external ffmpeg ({}, {}): {}", url, mode, format, info);
+					return new Opened(source, relay);
 				}
-				LOG.info("Ingest opened {} via external ffmpeg ({}): {}", url, mode, info);
-				return new Opened(source, relay);
+				catch (Exception e) {
+					String message = String.valueOf(e.getMessage());
+					if (relay != null) {
+						// The FIFO/playlist open times out silently when ffmpeg dies; add its last lines.
+						String detail = relay.failureDetail();
+						if (!detail.isEmpty() && !message.contains(detail)) {
+							message = message + " | ffmpeg: " + detail;
+						}
+						relay.close();
+					}
+					String label = transport.isEmpty() ? "auto" : transport;
+					LOG.warn("FFmpeg {} relay failed for {} (format={}, transport={}): {}",
+							mode, url, format, label, message);
+					if (errorOut.length() > 0) {
+						errorOut.append("；");
+					}
+					errorOut.append("format=").append(format).append(" transport=").append(label)
+							.append(": ").append(message);
+					if (formatUnusable(format, e, message)) {
+						// This host cannot consume the format at all; the transport loop will not fix that.
+						skipFormat = true;
+						break;
+					}
+					if (streamBroken(message)) {
+						// Damaged VOL / unparsable codec parameters: UDP will not repair the source either, so stop
+						// burning camera sessions and report the real problem while the client is still listening.
+						break;
+					}
+				}
 			}
-			catch (Exception e) {
-				if (relay != null) {
-					relay.close();
-				}
-				String label = transport.isEmpty() ? "auto" : transport;
-				LOG.warn("FFmpeg {} relay failed for {} (transport={}): {}", mode, url, label, e.getMessage());
-				if (errorOut.length() > 0) {
-					errorOut.append("；");
-				}
-				errorOut.append("transport=").append(label).append(": ").append(e.getMessage());
+			if (skipFormat) {
+				// Remember the alternative so the next camera does not pay for the same discovery again.
+				rememberRelayFormat("ts".equals(format) ? "hls" : "ts");
 			}
 		}
 		return null;
