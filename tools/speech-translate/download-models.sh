@@ -48,28 +48,11 @@ for f in config.json tokenizer_config.json special_tokens_map.json vocab.json mo
 done
 
 # facebook/mms-tts-cmn is gated. This public Mandarin VITS is the Chinese voice.
-# hf-mirror sends it back to huggingface.co, where curl's TLS handshake fails, so use urllib.
-mkdir -p "$root/vits-cmn"
-"$python" - "$root/vits-cmn" <<'PY'
-import sys
-import urllib.request
-from pathlib import Path
-
-dest = Path(sys.argv[1])
-base = 'https://huggingface.co/BricksDisplay/vits-cmn/resolve/main/'
-for name in ('config.json', 'tokenizer_config.json', 'special_tokens_map.json', 'vocab.json',
-             'added_tokens.json', 'tokenizer.json', 'model.safetensors'):
-    out = dest / name
-    print('GET vits-cmn/' + name, flush=True)
-    req = urllib.request.Request(base + name, headers={'User-Agent': 'Mozilla/5.0'})
-    with urllib.request.urlopen(req, timeout=180) as r, open(out, 'wb') as f:
-        while True:
-            chunk = r.read(1024 * 1024)
-            if not chunk:
-                break
-            f.write(chunk)
-    print('OK', out.stat().st_size, name, flush=True)
-PY
+# Download it from the same mirror as the other Hugging Face files. huggingface.co itself is
+# unreachable from some servers, and the mirror answers with a relative 307 that curl -L follows.
+for f in config.json tokenizer_config.json special_tokens_map.json vocab.json added_tokens.json tokenizer.json model.safetensors; do
+  fetch BricksDisplay/vits-cmn vits-cmn "$f"
+done
 if [ "$(size_of "$root/vits-cmn/model.safetensors")" -lt 150000000 ]; then
   echo "vits-cmn download is incomplete" >&2
   exit 1

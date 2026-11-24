@@ -203,13 +203,7 @@ bash download-models.sh
 deactivate
 ```
 
-若 `download-models.sh` 报 `curl: (33) HTTP server doesn't seem to support byte ranges`：旧脚本用了 `curl -C -`，hf-mirror 不支持断点续传。删掉半成品后改用仓库里去掉 `-C -` 的脚本再跑：
-
-```bash
-rm -rf models/opus-mt-zh-en models/*.part
-# 确认脚本里没有 " -C - " 后再执行
-grep -n -- '-C -' download-models.sh || bash download-models.sh
-```
+`vits-cmn` 与其它 Hugging Face 文件一样走 `hf-mirror.com`。服务器访问不了 `huggingface.co` 时，不要改回脚本里的官方地址。中断后直接再执行 `bash download-models.sh`，已完整的文件会打印 `SKIP`。
 
 仍超时见文末「附录 C」。
 

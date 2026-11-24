@@ -1,5 +1,6 @@
 # Downloads the weights server.py reads from .\models
 # Hugging Face's own client stalls on the large files here; curl does not.
+# Do not pass -C - to curl: hf-mirror.com rejects Range requests (curl exit 33).
 $ErrorActionPreference = "Stop"
 $root = Join-Path $PSScriptRoot "models"
 $mirror = "https://hf-mirror.com"
@@ -26,47 +27,46 @@ $files = @(
   @{ repo = "facebook/mms-tts-eng"; dir = "mms-tts-eng"; file = "tokenizer_config.json" },
   @{ repo = "facebook/mms-tts-eng"; dir = "mms-tts-eng"; file = "special_tokens_map.json" },
   @{ repo = "facebook/mms-tts-eng"; dir = "mms-tts-eng"; file = "vocab.json" },
-  @{ repo = "facebook/mms-tts-eng"; dir = "mms-tts-eng"; file = "model.safetensors" }
+  @{ repo = "facebook/mms-tts-eng"; dir = "mms-tts-eng"; file = "model.safetensors" },
+  # facebook/mms-tts-cmn is gated. This public Mandarin VITS is the Chinese voice.
+  # Same mirror as the files above; huggingface.co is unreachable from some servers.
+  @{ repo = "BricksDisplay/vits-cmn"; dir = "vits-cmn"; file = "config.json" },
+  @{ repo = "BricksDisplay/vits-cmn"; dir = "vits-cmn"; file = "tokenizer_config.json" },
+  @{ repo = "BricksDisplay/vits-cmn"; dir = "vits-cmn"; file = "special_tokens_map.json" },
+  @{ repo = "BricksDisplay/vits-cmn"; dir = "vits-cmn"; file = "vocab.json" },
+  @{ repo = "BricksDisplay/vits-cmn"; dir = "vits-cmn"; file = "added_tokens.json" },
+  @{ repo = "BricksDisplay/vits-cmn"; dir = "vits-cmn"; file = "tokenizer.json" },
+  @{ repo = "BricksDisplay/vits-cmn"; dir = "vits-cmn"; file = "model.safetensors" }
 )
-
-# facebook/mms-tts-cmn is gated. This public Mandarin VITS is the Chinese voice.
-# hf-mirror sends it back to huggingface.co, and curl's TLS handshake fails there.
-$vits = Join-Path $root "vits-cmn"
-New-Item -ItemType Directory -Force -Path $vits | Out-Null
-python -c @"
-import urllib.request
-from pathlib import Path
-dest = Path(r'$vits')
-base = 'https://huggingface.co/BricksDisplay/vits-cmn/resolve/main/'
-names = ['config.json','tokenizer_config.json','special_tokens_map.json','vocab.json','added_tokens.json','tokenizer.json','model.safetensors']
-for name in names:
-    out = dest / name
-    print('GET vits-cmn/' + name, flush=True)
-    req = urllib.request.Request(base + name, headers={'User-Agent': 'Mozilla/5.0'})
-    with urllib.request.urlopen(req, timeout=180) as r, open(out, 'wb') as f:
-        while True:
-            chunk = r.read(1024 * 1024)
-            if not chunk:
-                break
-            f.write(chunk)
-    print('OK', out.stat().st_size, name, flush=True)
-"@
-if ((Get-Item (Join-Path $vits "model.safetensors")).Length -lt 150000000) {
-  throw "vits-cmn download is incomplete"
-}
 
 foreach ($item in $files) {
   $destDir = Join-Path $root $item.dir
   New-Item -ItemType Directory -Force -Path $destDir | Out-Null
   $dest = Join-Path $destDir $item.file
+  $part = "$dest.part"
   $url = "$mirror/$($item.repo)/resolve/main/$($item.file)"
   Write-Host "GET $($item.dir)/$($item.file)"
-  & $curl -L --fail --retry 8 --retry-delay 2 --retry-all-errors -C - --silent --show-error -o $dest $url
+  if (Test-Path $dest) {
+    $match = & $curl -sI -L --max-time 30 $url | Select-String -Pattern '(?i)^content-length:\s*(\d+)' | Select-Object -Last 1
+    $remote = if ($match) { $match.Matches.Groups[1].Value } else { $null }
+    if ($remote -and ((Get-Item $dest).Length -eq [int64]$remote)) {
+      Write-Host "SKIP $($item.file) (already complete)"
+      continue
+    }
+  }
+  if (Test-Path $part) { Remove-Item -Force $part }
+  & $curl -L --fail --retry 8 --retry-delay 2 --retry-all-errors --connect-timeout 30 --silent --show-error -o $part $url
   if ($LASTEXITCODE -ne 0) {
     throw "download failed: $($item.file)"
   }
+  Move-Item -Force $part $dest
   $len = (Get-Item $dest).Length
   Write-Host ("OK {0:N1} MB  {1}" -f ($len / 1MB), $item.file)
+}
+
+$vitsModel = Join-Path $root "vits-cmn\model.safetensors"
+if (-not (Test-Path $vitsModel) -or (Get-Item $vitsModel).Length -lt 150000000) {
+  throw "vits-cmn download is incomplete"
 }
 
 # Qwen2.5-1.5B-Instruct is the default translator: Apache-2.0, knows both directions, and unlike
