@@ -13,6 +13,7 @@
       </span>
       <span class="name">{{ tile.label }}</span>
       <span v-if="tile.local && !String(tile.label).startsWith('我')" class="tag">我</span>
+      <span v-if="tile.recon" class="tag recon">3D</span>
       <span v-if="pinned" class="tag accent">已固定</span>
       <span v-if="tile.paused" class="tag warn">已暂停</span>
       <span v-else-if="tile.stalled" class="tag warn">无画面</span>

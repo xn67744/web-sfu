@@ -22,8 +22,15 @@ public class WhipService {
 	}
 
 	public CompletableFuture<Map<String, String>> publish(String roomId, String peerId, String name, String offerSdp) {
+		return publish(roomId, peerId, name, Map.of(), offerSdp);
+	}
+
+	/** @param metadata exposed to other peers (peerJoined/room API); e.g. kind=reconstruction. */
+	public CompletableFuture<Map<String, String>> publish(String roomId, String peerId, String name,
+			Map<String, Object> metadata, String offerSdp) {
 		String id = peerId != null ? peerId : "whip-" + RoomManager.newId();
-		Peer peer = manager.join(roomId, id, name, PeerKind.WHIP, PeerTransport.NONE, Map.of(), false);
+		Peer peer = manager.join(roomId, id, name, PeerKind.WHIP, PeerTransport.NONE,
+				metadata == null ? Map.of() : metadata, false);
 		CompletableFuture<Map<String, String>> result = CompletableFuture
 				.supplyAsync(() -> peer.publisher().handleOffer(offerSdp, Map.of()), peer.executor())
 				.thenCompose(f -> f)

@@ -108,13 +108,13 @@ public class RoomManager {
 				if (peers.putIfAbsent(id, peer) != null) {
 					throw SfuException.conflict("peer id in use: " + id);
 				}
-				boolean firstInRoom = room.peers().isEmpty();
 				room.addPeer(peer);
+				boolean tookHost = peer.id().equals(room.hostPeerId());
 				LOG.info("[{}] joined room {} as {} ({} peers{})", id, roomId, kind, room.peers().size(),
-						firstInRoom ? ", host" : "");
+						tookHost ? ", host" : "");
 				room.broadcast("peerJoined", Map.of("peerId", id, "name", peer.name(), "kind", kind.name(),
 						"joinedAt", peer.joinedAt(), "metadata", peer.metadata()), id);
-				if (firstInRoom) {
+				if (tookHost) {
 					room.broadcast("hostChanged", Map.of("hostPeerId", id, "fromPeerId", id), id);
 				}
 				if (subscribe) {

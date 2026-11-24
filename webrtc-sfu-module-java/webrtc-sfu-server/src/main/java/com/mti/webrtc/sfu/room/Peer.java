@@ -35,7 +35,7 @@ public final class Peer {
 	private final RoomManager manager;
 	private final PeerTransport transport;
 	private final SerialExecutor executor;
-	private final Map<String, Object> metadata;
+	private volatile Map<String, Object> metadata;
 	private final boolean autoSubscribe;
 	private final long joinedAt = System.currentTimeMillis();
 	private final AtomicBoolean closed = new AtomicBoolean();
@@ -219,6 +219,20 @@ public final class Peer {
 	}
 
 	public Map<String, Object> metadata() {
+		return metadata;
+	}
+
+	/**
+	 * Merges device-reported information (camera intrinsics, ARCore pose) into the peer record.
+	 * Returns the merged map so callers can echo it back to the client.
+	 */
+	public Map<String, Object> updateMetadata(Map<String, Object> extra) {
+		if (extra == null || extra.isEmpty()) {
+			return metadata;
+		}
+		Map<String, Object> merged = new LinkedHashMap<>(metadata);
+		merged.putAll(extra);
+		metadata = Map.copyOf(merged);
 		return metadata;
 	}
 

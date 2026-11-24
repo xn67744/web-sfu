@@ -1,0 +1,28 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# third-party source + weights: fetched by scripts/fetch_third_party.ps1, never committed
+# (~60 MB of VGGT examples and ~4.8 GB of weights).
+third_party/
+
+# CLI outputs (feasibility.py / bench_recon.py dumps: frames, keyframes, plots)
+feasibility-run/
+
+# local runs -- every run log belongs in logs/; the wildcards catch strays in the package root.
+logs/
+*.log
+*.err
+*.bak
+runs/
+models/
+weights/
+data/
+recon-soak.csv
+*.mp4
+*.mkv

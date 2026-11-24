@@ -1,0 +1,66 @@
+{
+  "machine": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.11.5",
+    "cpuCount": 32
+  },
+  "video": {
+    "path": "D:\\codes\\workspace-mayun\\webrtc-sfu\\docs\\feasibility-run\\walk.mp4",
+    "bytes": 1692956
+  },
+  "dump": {
+    "frames": 80,
+    "elapsedS": 0.59,
+    "dumpFps": 136.4,
+    "acceptedKeyframes": 5,
+    "keyframeStats": {
+      "seen": 80,
+      "accepted": 5,
+      "blurRejected": 0,
+      "staticRejected": 1,
+      "throttled": 74
+    },
+    "videoFps": 24.0,
+    "width": 960,
+    "height": 540,
+    "outDir": "D:\\codes\\workspace-mayun\\webrtc-sfu\\docs\\feasibility-run\\dump"
+  },
+  "keyframeBenchmark": {
+    "frames": 240,
+    "fps": 305.2,
+    "msPerFrame": 3.28,
+    "stats": {
+      "seen": 240,
+      "accepted": 10,
+      "blurRejected": 0,
+      "staticRejected": 210,
+      "throttled": 20
+    }
+  },
+  "renderer": {
+    "100k": {
+      "points": 100000,
+      "frames": 15,
+      "fps": 48.2,
+      "msPerFrame": 20.7
+    },
+    "300k": {
+      "points": 300000,
+      "frames": 15,
+      "fps": 16.7,
+      "msPerFrame": 59.9
+    }
+  },
+  "gpu": {
+    "torch": false,
+    "cuda": false,
+    "name": "",
+    "memoryMb": 0
+  },
+  "modelChecklist": {
+    "torchCuda": "pip install torch --index-url https://download.pytorch.org/whl/cu124",
+    "mast3rSlam": "clone naver/mast3r + MASt3R-SLAM weights, set RECON_RECONSTRUCTOR__KIND=mast3r_slam",
+    "vggt": "download VGGT weights, set RECON_RECONSTRUCTOR__KIND=vggt_window",
+    "colmap": "install COLMAP and run on dump/keyframes for the offline quality baseline"
+  }
+}

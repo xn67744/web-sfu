@@ -296,6 +296,7 @@
               </button>
             </div>
           </section>
+          <ReconControlCard />
           <section class="card">
             <h3><Icon name="settings" :size="15" />本机设备</h3>
             <label>摄像头
@@ -424,6 +425,7 @@ import Icon from '../components/Icon.vue'
 import RemoteAudioBus from '../components/RemoteAudioBus.vue'
 import DocumentStage from '../components/DocumentStage.vue'
 import VideoTile from '../components/VideoTile.vue'
+import ReconControlCard from '../components/ReconControlCard.vue'
 import {
   can,
   canStartCinema,
@@ -506,7 +508,8 @@ const shownTiles = computed(() => {
   return session.tiles.filter(t => t.streamId !== stage.value.streamId)
 })
 const people = computed(() =>
-  session.peers.filter(p => p.kind !== 'INGEST')
+  session.peers.filter(p => p.kind !== 'INGEST'
+    && !(p.metadata && p.metadata.kind === 'reconstruction'))
 )
 
 const mode = computed(() => cinemaActive.value ? 'cinema' : (session.settings.layout === 'speaker' ? 'speaker' : 'grid'))

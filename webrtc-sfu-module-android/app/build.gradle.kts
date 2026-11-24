@@ -42,4 +42,6 @@ dependencies {
 	implementation("com.google.android.material:material:1.12.0")
 	implementation("androidx.constraintlayout:constraintlayout:2.2.0")
 	implementation("androidx.activity:activity-ktx:1.9.3")
+	// Optional ARCore pose source for 3D reconstruction; the Camera2 pipeline stays the default.
+	implementation("com.google.ar:core:1.41.0")
 }

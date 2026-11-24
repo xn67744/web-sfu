@@ -22,6 +22,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.mti.webrtc.sfu.app.camera.CameraIntrinsics
 import com.mti.webrtc.sfu.app.databinding.ActivityRoomBinding
 import com.mti.webrtc.sfu.sdk.RemoteTrackInfo
 import com.mti.webrtc.sfu.sdk.SfuClient
@@ -60,6 +61,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	private var leaving = false
 	private var userPinned = false
 	private var stageId = "local"
+	/** Peer id of the 3D sidecar's current 3D track, empty when no reconstruction is running. */
+	private var reconPublisher = ""
 	private var selfId = ""
 	private var displayName = "我"
 	private var sipNumber = ""
@@ -169,7 +172,16 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	private fun connect() {
 		val url = intent.getStringExtra(EXTRA_URL).orEmpty()
 		val room = intent.getStringExtra(EXTRA_ROOM).orEmpty()
-		val c = SfuClient(SfuOptions(url = url, room = room, name = displayName))
+		val c = SfuClient(
+			SfuOptions(
+				url = url,
+				room = room,
+				name = displayName,
+				// Camera intrinsics let the 3D sidecar turn depth into metric points; the SFU stores
+				// them on the peer until a host starts reconstruction.
+				metadata = cameraIntrinsics()?.let { mapOf("intrinsics" to it) }
+			)
+		)
 		c.addListener(this)
 		client = c
 		setStatus("正在加入…", STATUS_PENDING)
@@ -200,8 +212,18 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			val item = list.optJSONObject(i) ?: continue
 			val id = item.optString("peerId")
 			if (id.isEmpty() || id == selfId) continue
+			// The 3D sidecar is a machine publisher: never show it in the member list.
+			if (item.optJSONObject("metadata")?.optString("kind") == "reconstruction") continue
 			members[id] = Member(id, item.optString("name").ifEmpty { id }, item.optString("kind"))
 		}
+	}
+
+	/** Intrinsics at the capture resolution; null until CAMERA permission is granted. */
+	private fun cameraIntrinsics(cameraId: String? = null): Map<String, Any>? {
+		if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+			return null
+		}
+		return CameraIntrinsics.read(this, cameraId, CAPTURE_WIDTH, CAPTURE_HEIGHT)
 	}
 
 	private fun ensurePermsAndPublish() {
@@ -238,7 +260,9 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			&& ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 		) {
 			val enumerator = Camera2Enumerator(this)
-			val device = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) }
+			// Default to the back camera: it is what the 3D sidecar reconstructs (sharper, no mirror,
+			// wider baseline). The front sensor is only the fallback for single-camera devices.
+			val device = enumerator.deviceNames.firstOrNull { !enumerator.isFrontFacing(it) }
 				?: enumerator.deviceNames.firstOrNull()
 			if (device != null) {
 				useFront = enumerator.isFrontFacing(device)
@@ -248,7 +272,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 					surfaceHelper = SurfaceTextureHelper.create("CaptureThread", egl!!.eglBaseContext)
 					videoSource = factory.createVideoSource(capturer.isScreencast)
 					capturer.initialize(surfaceHelper, this, videoSource!!.capturerObserver)
-					capturer.startCapture(1280, 720, 30)
+					capturer.startCapture(CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_FPS)
+					CameraIntrinsics.report(c, cameraIntrinsics(device))
 					localVideo = factory.createVideoTrack("video0", videoSource).also { it.setEnabled(true) }
 					tracks.add(localVideo!! to "camera")
 				}
@@ -293,7 +318,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		val on = !track.enabled()
 		track.setEnabled(on)
 		try {
-			if (on) videoCapturer?.startCapture(1280, 720, 30) else videoCapturer?.stopCapture()
+			if (on) videoCapturer?.startCapture(CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_FPS) else videoCapturer?.stopCapture()
 		} catch (_: Exception) {
 		}
 		refreshControls()
@@ -396,6 +421,11 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
 			override fun onCameraSwitchDone(isFrontFacing: Boolean) {
 				useFront = isFrontFacing
+				// fx/fy differ per lens: re-report so the next reconstruction session gets the right
+				// values (a running sidecar session keeps the intrinsics it was started with).
+				val enumerator = Camera2Enumerator(this@RoomActivity)
+				val id = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) == isFrontFacing }
+				client?.let { CameraIntrinsics.report(it, cameraIntrinsics(id)) }
 				runOnUiThread { refreshStage() }
 			}
 
@@ -633,7 +663,29 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	private fun stageTitle(): String = when (stageId) {
 		"cinema" -> cinema.movieName.ifEmpty { "影院画面" }
 		"local" -> displayName
+		reconPublisher -> "3D 重建"
 		else -> members[stageId]?.name ?: stageId
+	}
+
+	/** The sidecar publishes the rendered scene as a normal peer: pin it, then restore on stop. */
+	private fun onReconstructionEvent(data: JSONObject) {
+		val publisher = data.optString("publisher")
+		val state = data.optString("state")
+		if (publisher.isNotEmpty() && state != "stopped" && state != "error") {
+			reconPublisher = publisher
+			userPinned = true
+			stageId = publisher
+			refreshStage()
+			return
+		}
+		if (state == "stopped" || state == "error") {
+			if (reconPublisher.isNotEmpty() && stageId == reconPublisher) {
+				userPinned = false
+				stageId = defaultStage()
+				refreshStage()
+			}
+			reconPublisher = ""
+		}
 	}
 
 	private fun bindStage(track: VideoTrack?, mirror: Boolean) {
@@ -745,9 +797,11 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 				refreshPeople()
 				refreshMode()
 			}
+			"reconstruction" -> onReconstructionEvent(data)
 			"peerJoined" -> {
 				val id = data.optString("peerId")
-				if (id.isNotEmpty() && id != selfId) {
+				val sidecar = data.optJSONObject("metadata")?.optString("kind") == "reconstruction"
+				if (id.isNotEmpty() && id != selfId && !sidecar) {
 					members[id] = Member(id, data.optString("name").ifEmpty { id }, data.optString("kind"))
 					refreshPeople()
 					refreshStage()
@@ -758,6 +812,9 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 				members.remove(left)
 				if (left.isNotEmpty() && translations.remove(left) != null) {
 					applyAudioPolicy()
+				}
+				if (left.isNotEmpty() && left == reconPublisher) {
+					reconPublisher = ""
 				}
 				if (stageId == left) {
 					userPinned = false
@@ -1021,6 +1078,9 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		private const val STATUS_BAD = 2
 		private const val ACCENT_MEETING = 0xFF4C8DFF.toInt()
 		private const val ACCENT_CINEMA = 0xFFF2B544.toInt()
+		private const val CAPTURE_WIDTH = 1280
+		private const val CAPTURE_HEIGHT = 720
+		private const val CAPTURE_FPS = 30
 		/** 翻译下拉的取值与显示文案一一对应；空串是「原声」。 */
 		private val TRANSLATE_LANGS: List<String> = listOf("", "zh", "en")
 		private val TRANSLATE_LABELS: List<String> = listOf("原声", "对方说中文，听英文", "对方说英文，听中文")

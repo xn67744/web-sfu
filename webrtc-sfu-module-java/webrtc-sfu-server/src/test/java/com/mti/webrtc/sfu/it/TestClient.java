@@ -31,6 +31,14 @@ final class TestClient implements AutoCloseable {
 
 	final String name;
 	private final PeerConnectionFactory factory;
+
+	/** Load-test knobs: defaults keep the functional E2E tests unchanged. */
+	int fps = 30;
+	int frameWidth = 640;
+	int frameHeight = 360;
+	Integer maxBitrateKbps;
+	/** High-entropy frames so the encoder produces realistic bitrates instead of near-zero for flat test patterns. */
+	boolean noise;
 	private WebSocket ws;
 	private final StringBuilder partial = new StringBuilder();
 	private final AtomicInteger ids = new AtomicInteger();
@@ -174,6 +182,9 @@ final class TestClient implements AutoCloseable {
 			if (s.getTrack() instanceof VideoTrack) {
 				RTCRtpSendParameters p = s.getParameters();
 				p.degradationPreference = RTCDegradationPreference.MAINTAIN_RESOLUTION;
+				if (maxBitrateKbps != null && p.encodings != null && !p.encodings.isEmpty()) {
+					p.encodings.get(0).maxBitrate = maxBitrateKbps * 1000;
+				}
 				s.setParameters(p);
 			}
 		}
@@ -183,22 +194,36 @@ final class TestClient implements AutoCloseable {
 	private void startPump() {
 		pump = Executors.newScheduledThreadPool(1);
 		if (videoSource != null) {
+			int width = frameWidth;
 			pump.scheduleAtFixedRate(() -> {
-				NativeI420Buffer b = NativeI420Buffer.allocate(640, 360);
+				NativeI420Buffer b = NativeI420Buffer.allocate(width, frameHeight);
 				ByteBuffer y = b.getDataY();
-				byte v = (byte) (System.nanoTime() >> 22);
-				for (int i = 0; i < y.capacity(); i++) {
-					y.put(i, (byte) (v + (i % 640)));
+				if (noise) {
+					long seed = System.nanoTime() | 1;
+					for (ByteBuffer plane : new ByteBuffer[] {y, b.getDataU(), b.getDataV()}) {
+						for (int i = 0; i < plane.capacity(); i++) {
+							seed ^= seed << 13;
+							seed ^= seed >>> 17;
+							seed ^= seed << 5;
+							plane.put(i, (byte) seed);
+						}
+					}
 				}
-				for (ByteBuffer c : new ByteBuffer[] {b.getDataU(), b.getDataV()}) {
-					for (int i = 0; i < c.capacity(); i++) {
-						c.put(i, (byte) 128);
+				else {
+					byte v = (byte) (System.nanoTime() >> 22);
+					for (int i = 0; i < y.capacity(); i++) {
+						y.put(i, (byte) (v + (i % width)));
+					}
+					for (ByteBuffer c : new ByteBuffer[] {b.getDataU(), b.getDataV()}) {
+						for (int i = 0; i < c.capacity(); i++) {
+							c.put(i, (byte) 128);
+						}
 					}
 				}
 				VideoFrame f = new VideoFrame(b, System.nanoTime());
 				videoSource.pushFrame(f);
 				f.release();
-			}, 0, 33, TimeUnit.MILLISECONDS);
+			}, 0, Math.max(10, 1000 / Math.max(1, fps)), TimeUnit.MILLISECONDS);
 		}
 		if (audioSource != null) {
 			byte[] pcm = new byte[480 * 2];

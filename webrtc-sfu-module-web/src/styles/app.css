@@ -100,6 +100,12 @@ label input, label select { font-size: 14px; font-weight: 400; color: var(--text
 .tag.accent { background: var(--accent-soft); color: var(--accent); }
 .tag.warn { background: rgba(240, 168, 58, .18); color: var(--warn); }
 .tag.rec { background: var(--danger-soft); color: #ff8f87; }
+/* 3D reconstruction tile badge: the sidecar's rendered scene is a normal track with this tag. */
+.tag.recon {
+  background: linear-gradient(135deg, rgba(76, 141, 255, .32), rgba(140, 110, 255, .32));
+  color: #9cc7ff;
+  letter-spacing: .4px;
+}
 .toast {
   position: fixed;
   left: 50%;
@@ -818,6 +824,17 @@ label input, label select { font-size: 14px; font-weight: 400; color: var(--text
 }
 .card img { width: 100%; border-radius: 8px; cursor: zoom-out; }
 .quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.recon-card .metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin: 0;
+}
+.recon-card .metrics > div { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.recon-card .metrics dt { color: var(--muted); }
+.recon-card .metrics dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.recon-card .hint { margin: 0; font-size: 12px; color: var(--muted); }
+.recon-card .error { margin: 0; font-size: 12px; color: var(--danger); }
 .narrow-only { display: none; }
 
 /* ============ Dock ============ */

@@ -87,6 +87,28 @@ export const session = reactive({
   playbackRev: 0,
   /** Hidden audio-only streams for translated speech (not shown as video tiles). */
   translationAudios: [],
+  /**
+   * Real-time 3D reconstruction. The GPU sidecar subscribes to one publisher and publishes the
+   * rendered scene back as a normal video peer (metadata kind=reconstruction), so the UI only has
+   * to track the session and pin that tile.
+   */
+  reconstruction: {
+    enabled: false,
+    active: false,
+    starting: false,
+    sessionId: '',
+    targetPeerId: '',
+    publisher: '',
+    state: '',
+    error: '',
+    autoPin: true,
+    points: 0,
+    keyframes: 0,
+    fpsIn: 0,
+    fpsOut: 0,
+    gpuMemMb: 0,
+    latencyMs: 0
+  },
   blurBusy: false,
   /** 影院模式：房主播片，成员默认关摄像头、共享语音；影院内不使用翻译 */
   cinema: {
@@ -398,6 +420,8 @@ function ensureTile(id, fields) {
       quality: 'auto',
       stats: '',
       prev: null,
+      /** True for the 3D sidecar's video tile: shows the 「3D」 badge and is pinned by default. */
+      recon: false,
       /** True when inbound video stopped arriving: the element would keep the last frame. */
       stalled: false,
       stallTicks: 0,
@@ -471,6 +495,94 @@ function note(text, system) {
   }
 }
 
+// ---------------------------------------------------------------- 3D reconstruction
+
+/** True for the sidecar's WHIP publisher (metadata kind=reconstruction, or the recon- id prefix). */
+function isReconPeer(peerId) {
+  if (!peerId) {
+    return false
+  }
+  const recon = session.reconstruction
+  if (recon.publisher && peerId === recon.publisher) {
+    return true
+  }
+  const peer = session.peers.find(p => p.peerId === peerId)
+  if (peer && peer.metadata && peer.metadata.kind === 'reconstruction') {
+    return true
+  }
+  return String(peerId).startsWith('recon-')
+}
+
+function isReconTile(streamId) {
+  const tile = session.tiles.find(t => t.streamId === streamId)
+  return !!(tile && tile.recon)
+}
+
+const RECON_ACTIVE_STATES = ['starting', 'init', 'tracking', 'lost', 'relocalizing', 'new_submap']
+
+/** Applies one 'reconstruction' notification (started / progress / stopped / error). */
+function applyReconEvent(e) {
+  if (!e || (e.roomId && session.roomId && e.roomId !== session.roomId)) {
+    return
+  }
+  const recon = session.reconstruction
+  if (e.sessionId) {
+    recon.sessionId = e.sessionId
+  }
+  if (e.targetPeerId) {
+    recon.targetPeerId = e.targetPeerId
+  }
+  if (e.publisher) {
+    recon.publisher = e.publisher
+  }
+  if (typeof e.autoPin === 'boolean') {
+    recon.autoPin = e.autoPin
+  }
+  for (const field of ['points', 'keyframes', 'fpsIn', 'fpsOut', 'gpuMemMb', 'latencyMs']) {
+    if (typeof e[field] === 'number') {
+      recon[field] = e[field]
+    }
+  }
+  if (e.state) {
+    recon.state = e.state
+  }
+  if (e.error) {
+    recon.error = e.error
+  }
+
+  if (RECON_ACTIVE_STATES.includes(recon.state)) {
+    recon.active = true
+    recon.starting = recon.state === 'starting' || recon.state === 'init'
+    if (recon.autoPin && recon.publisher) {
+      const tile = session.tiles.find(t => !t.local && t.peerId === recon.publisher && t.recon)
+      if (tile) {
+        session.pinnedId = tile.streamId
+      }
+    }
+    return
+  }
+
+  if (recon.state === 'stopped' || recon.state === 'error') {
+    const wasPinned = session.pinnedId && isReconTile(session.pinnedId)
+    recon.active = false
+    recon.starting = false
+    recon.publisher = ''
+    recon.points = 0
+    recon.keyframes = 0
+    recon.fpsIn = 0
+    recon.fpsOut = 0
+    recon.gpuMemMb = 0
+    recon.latencyMs = 0
+    if (wasPinned) {
+      session.pinnedId = null
+    }
+    note(recon.state === 'error' ? '3D 重建失败：' + (recon.error || '未知错误') : '3D 重建已停止', true)
+    if (recon.state === 'stopped') {
+      recon.sessionId = ''
+    }
+  }
+}
+
 async function refreshPeers() {
   if (!session.client) {
     return
@@ -516,6 +628,12 @@ function bindClient(client) {
     }
     tile.rev++
     refreshLabels()
+    if (isReconPeer(info.peerId)) {
+      tile.recon = true
+      if (info.kind !== 'audio' && session.reconstruction.autoPin) {
+        session.pinnedId = info.streamId
+      }
+    }
     if (session.cinema.active && info.kind === 'video') {
       const src = info.source ? String(info.source) : ''
       const isCinemaTrack = src.startsWith('cinema')
@@ -619,6 +737,7 @@ function bindClient(client) {
       slot.sourceText = m.sourceText || ''
     }
   })
+  client.on('reconstruction', e => applyReconEvent(e))
   client.on('qualityChanged', q => {
     note('画质调整 ' + (q.trackId || '') + ' → ' + q.mode + (q.congestion ? '（网络拥塞）' : ''), true)
   })
@@ -787,6 +906,8 @@ export async function join() {
     session.peerId = info.peerId
     session.roomId = (info.room && info.room.roomId) || room
     session.features = info.features || {}
+    session.reconstruction.enabled = !!session.features.reconstruction
+    session.reconstruction.autoPin = session.features.reconstructionAutoPin !== false
     session.permissions = info.permissions || []
     session.recording = !!info.recording
     session.peers = (info.room && info.room.peers) || []
@@ -854,6 +975,21 @@ function teardownMedia() {
   session.recordingPeers = {}
   session.blurBusy = false
   session.hostPeerId = ''
+  Object.assign(session.reconstruction, {
+    active: false,
+    starting: false,
+    sessionId: '',
+    targetPeerId: '',
+    publisher: '',
+    state: '',
+    error: '',
+    points: 0,
+    keyframes: 0,
+    fpsIn: 0,
+    fpsOut: 0,
+    gpuMemMb: 0,
+    latencyMs: 0
+  })
   session.cinema.active = false
   session.cinema.hostPeerId = ''
   session.cinema.openedAt = 0
@@ -2470,6 +2606,49 @@ export function peerHasAudio(peerId) {
 
 export function togglePin(streamId) {
   session.pinnedId = session.pinnedId === streamId ? null : streamId
+}
+
+/** Starts 3D reconstruction for one publisher (host/admin only — enforced by the SFU as well). */
+export async function startReconstruction(peerId, mode, autoPin) {
+  if (!session.client) {
+    return null
+  }
+  const recon = session.reconstruction
+  recon.error = ''
+  recon.starting = true
+  recon.targetPeerId = peerId || ''
+  try {
+    const result = await session.client.startReconstruction(peerId, mode, autoPin)
+    applyReconEvent(result)
+    return result
+  }
+  catch (e) {
+    recon.starting = false
+    recon.active = false
+    recon.error = (e && e.message) || String(e)
+    reportError(e)
+    throw e
+  }
+}
+
+export async function stopReconstruction() {
+  const recon = session.reconstruction
+  if (!session.client || !recon.sessionId) {
+    return
+  }
+  await session.client.stopReconstruction(recon.sessionId)
+  applyReconEvent({ sessionId: recon.sessionId, state: 'stopped' })
+}
+
+/** Pulls points/fps/latency/GPU memory from the sidecar and republishes them to the room. */
+export async function refreshReconstructionStatus() {
+  const recon = session.reconstruction
+  if (!session.client || !recon.sessionId) {
+    return null
+  }
+  const result = await session.client.reconstructionStatus(recon.sessionId)
+  applyReconEvent(result)
+  return result
 }
 
 function remoteVideo(tile) {

@@ -20,13 +20,15 @@ import java.util.*;
 public class TokenService {
 
 	public static final Set<String> ALL = Set.of(Permission.PUBLISH, Permission.SUBSCRIBE, Permission.RECORD,
-			Permission.INGEST, Permission.ADMIN);
+			Permission.INGEST, Permission.RECONSTRUCT, Permission.ADMIN);
 
 	public static final class Permission {
 		public static final String PUBLISH = "publish";
 		public static final String SUBSCRIBE = "subscribe";
 		public static final String RECORD = "record";
 		public static final String INGEST = "ingest";
+		/** May start/stop 3D reconstruction sessions (usually the room host or an operator). */
+		public static final String RECONSTRUCT = "reconstruct";
 		public static final String ADMIN = "admin";
 
 		private Permission() {

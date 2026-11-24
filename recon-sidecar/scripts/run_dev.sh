@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Runs the sidecar with config.yaml (override with --config or RECON_CONFIG).
+#
+#   bash scripts/run_dev.sh
+#   bash scripts/run_dev.sh --reload                    # uvicorn auto-reload while editing
+#   bash scripts/run_dev.sh --config /etc/recon.yaml --port 9300
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+CONFIG="config.yaml"
+HOST_=""
+PORT_=""
+RELOAD=0
+
+usage() {
+	cat <<'EOF'
+usage: run_dev.sh [options]
+
+  --config PATH   configuration file (default: config.yaml, or $RECON_CONFIG)
+  --host ADDR     bind address override
+  --port PORT     bind port override
+  --reload        run uvicorn with auto-reload
+  -h, --help      show this help
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--config)
+			CONFIG="$2"
+			shift 2
+			;;
+		--host)
+			HOST_="$2"
+			shift 2
+			;;
+		--port)
+			PORT_="$2"
+			shift 2
+			;;
+		--reload)
+			RELOAD=1
+			shift
+			;;
+		-h | --help)
+			usage
+			exit 0
+			;;
+		*)
+			echo "unknown option: $1" >&2
+			usage
+			exit 2
+			;;
+	esac
+done
+
+VENV_PY="$ROOT/.venv/bin/python"
+if [[ ! -x "$VENV_PY" ]]; then
+	echo "missing .venv; run: bash scripts/setup_linux.sh" >&2
+	exit 1
+fi
+
+if [[ ! -f "$CONFIG" ]]; then
+	echo "config not found: $CONFIG" >&2
+	exit 1
+fi
+
+export RECON_CONFIG="$(cd "$(dirname "$CONFIG")" && pwd)/$(basename "$CONFIG")"
+if [[ -n "$HOST_" ]]; then
+	export RECON_SERVER__HOST="$HOST_"
+fi
+if [[ -n "$PORT_" ]]; then
+	export RECON_SERVER__PORT="$PORT_"
+fi
+
+if [[ "$RELOAD" == 1 ]]; then
+	exec "$VENV_PY" -m uvicorn recon.main:app \
+		--host "${HOST_:-0.0.0.0}" \
+		--port "${PORT_:-9200}" \
+		--reload
+fi
+
+exec "$VENV_PY" -m recon.main

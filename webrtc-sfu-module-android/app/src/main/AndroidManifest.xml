@@ -11,6 +11,8 @@
 	<uses-feature android:name="android.software.leanback" android:required="false" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />
 	<uses-feature android:name="android.hardware.microphone" android:required="false" />
+	<!-- ARCore is an optional pose source for 3D reconstruction; the app runs without it. -->
+	<uses-feature android:name="android.hardware.camera.ar" android:required="false" />
 
 	<application
 		android:allowBackup="true"
@@ -20,6 +22,8 @@
 		android:networkSecurityConfig="@xml/network_security_config"
 		android:supportsRtl="true"
 		android:theme="@style/Theme.MtiSfu">
+
+		<meta-data android:name="com.google.ar.core" android:value="optional" />
 		<activity
 			android:name=".MainActivity"
 			android:exported="true"

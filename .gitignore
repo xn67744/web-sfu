@@ -57,12 +57,18 @@ jspm_packages/
 logs/
 **/logs/
 *.log
+*.err
 npm-debug.log*
 build-*.log
+*.pid
 *.tmp
 *.temp
 *.swp
 *~
+
+# ---- CLI dumps (extracted frames / keyframes, feasibility plots) ----
+docs/feasibility-run/
+**/feasibility-run/
 
 # ---- SFU runtime data (do not upload) ----
 /recordings/*

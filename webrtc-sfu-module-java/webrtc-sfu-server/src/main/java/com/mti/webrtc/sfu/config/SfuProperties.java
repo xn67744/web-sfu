@@ -23,6 +23,7 @@ public class SfuProperties {
 	private final Motion motion = new Motion();
 	private final Auth auth = new Auth();
 	private final Translation translation = new Translation();
+	private final Reconstruction reconstruction = new Reconstruction();
 
 	public Ice getIce() {
 		return ice;
@@ -66,6 +67,10 @@ public class SfuProperties {
 
 	public Auth getAuth() {
 		return auth;
+	}
+
+	public Reconstruction getReconstruction() {
+		return reconstruction;
 	}
 
 	public Translation getTranslation() {
@@ -551,6 +556,69 @@ public class SfuProperties {
 
 		public void setTokenTtl(Duration tokenTtl) {
 			this.tokenTtl = tokenTtl;
+		}
+	}
+
+	/** Real-time 3D reconstruction. The GPU pipeline and its WHIP publisher live in the sidecar process. */
+	public static class Reconstruction {
+		private boolean enabled = true;
+		/** REST base URL of recon-sidecar, e.g. http://127.0.0.1:9200. */
+		private String sidecarUrl = "http://127.0.0.1:9200";
+		/** Static bearer token for the sidecar; when blank the SFU mints one from sfu.auth.secret. */
+		private String token = "";
+		/** Max sessions kept alive per SFU instance (one GPU session each). */
+		private int maxSessions = 4;
+		/** REST timeout in milliseconds. */
+		private int timeoutMs = 8000;
+		/** Automatically pin the 3D track in the stage when it appears. */
+		private boolean autoPin = true;
+
+		public boolean isEnabled() {
+			return enabled;
+		}
+
+		public void setEnabled(boolean enabled) {
+			this.enabled = enabled;
+		}
+
+		public String getSidecarUrl() {
+			return sidecarUrl;
+		}
+
+		public void setSidecarUrl(String sidecarUrl) {
+			this.sidecarUrl = sidecarUrl;
+		}
+
+		public String getToken() {
+			return token;
+		}
+
+		public void setToken(String token) {
+			this.token = token;
+		}
+
+		public int getMaxSessions() {
+			return maxSessions;
+		}
+
+		public void setMaxSessions(int maxSessions) {
+			this.maxSessions = maxSessions;
+		}
+
+		public int getTimeoutMs() {
+			return timeoutMs;
+		}
+
+		public void setTimeoutMs(int timeoutMs) {
+			this.timeoutMs = timeoutMs;
+		}
+
+		public boolean isAutoPin() {
+			return autoPin;
+		}
+
+		public void setAutoPin(boolean autoPin) {
+			this.autoPin = autoPin;
 		}
 	}
 

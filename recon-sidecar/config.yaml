@@ -1,0 +1,151 @@
+# recon-sidecar configuration.
+# Every value can be overridden with environment variables prefixed RECON_ (nested keys use __),
+# e.g. RECON_SERVER__PORT=9300 or RECON_SFU__BASE_URL=http://10.0.0.5:8092.
+
+server:
+  host: 0.0.0.0
+  port: 9200
+
+auth:
+  # Must match sfu.auth.secret. Empty = accept any caller (local development only).
+  secret: ""
+  # When set, this token is sent to the SFU as "Authorization: Bearer ..." for WHEP/WHIP.
+  # Leave empty when sfu.auth.secret is empty (the SFU then skips verification).
+  sfu_token: ""
+  token_ttl_s: 3600
+
+sfu:
+  base_url: "http://127.0.0.1:8092"
+  ws_url: "ws://127.0.0.1:8092/ws"
+  # Public address the SFU advertises in ICE candidates; keep 127.0.0.1 for same-machine tests.
+  announced_ip: "127.0.0.1"
+  request_timeout_s: 10.0
+  ice_gather_timeout_s: 3.0
+
+source:
+  # whep = subscribe to a room publisher, file = replay a local video,
+  # tick = synthetic moving frames (smoke-test render/publish without a camera).
+  kind: whep
+  file: ""
+  loop_file: true
+  # The queue drops the oldest frame when full, so its depth is a latency floor: 8 frames at ~1.5 VGGT
+  # windows/s is already 5 s of lag before anything reaches the screen.
+  queue_size: 4
+
+mode_defaults:
+  phone:
+    fps_max: 6
+    # 60 rejected ~75% of an indoor sweep (24 keyframes in 150 s), so each VGGT window saw frames
+    # seconds apart and the poses drifted into ghosting. 30 keeps the usable ones; gate.blurRejected
+    # in /v1/sessions/<id> now shows whether this is still the limiting factor.
+    blur_var_min: 30.0
+    # percentage of changed pixels on a 160 px wide copy
+    min_motion: 1.5
+    max_gap_s: 1.0
+    long_side: 640
+  drone:
+    fps_max: 12
+    blur_var_min: 40.0
+    min_motion: 3.0
+    max_gap_s: 0.7
+    long_side: 640
+
+reconstructor:
+  # synthetic = built-in moving point cloud (no model, used for pipeline tests)
+  # mast3r_slam | vggt_window need CUDA torch plus the model weights (see docs/feasibility.md).
+  kind: vggt_window
+  voxel_size: 0.02
+  max_points: 300000
+  max_sources: 1
+
+  # Real adapters. window = frames per VGGT inference; depth_stride sub-samples the depth map
+  # (2 halves the point count and the back-projection cost).
+  window: 6
+  # 8 GB cards: 2 halves the point count and the back-projection cost.
+  depth_stride: 2
+  min_depth: 0.05
+  max_depth: 20.0
+  # Confidence gate. Both adapters emit relative confidences (VGGT usually stays around 1.0-1.3),
+  # so an absolute cut can reject an entire window and freeze the map. 50 = drop the least
+  # confident half of every window, which keeps the drift-prone points out of the TSDF.
+  # conf_threshold is an optional absolute floor, 0 = disabled.
+  conf_percentile: 50
+  conf_threshold: 0.0
+
+  # Tracking policy: consecutive misses before LOST, seconds spent relocalising before the
+  # adapter drops the map and starts a new submap. Higher = the map you already built survives a
+  # bad patch (refine instead of rebuild), at the cost of a slower recovery when you really lost it.
+  lost_after: 5
+  relocalize_timeout_s: 3.0
+  min_inliers: 20
+  align_min_overlap: 3
+  align_max_residual: 0.25
+
+  # TSDF surface on top of the VGGT depth: the point cloud stays the live preview, this is the mesh
+  # you keep (obj/glb). All sizes are ratios of the first fused frame's median depth, because VGGT
+  # works in a scale-free frame. Requires open3d; set enabled=false to skip it entirely.
+  surface:
+    enabled: true
+    # 0.010 mm-level voxels in a ~2 m room left the 30 k-point cloud full of holes and flying
+    # shards. Twice the voxel and twice the truncation fuse a solid surface instead.
+    voxel_ratio: 0.020
+    sdf_trunc_ratio: 0.080
+    depth_trunc_ratio: 6.0
+    max_integrations: 2000
+    keep_clusters: 3
+    min_cluster_ratio: 0.02
+    simplify_triangles: 0
+    # Planar patch extraction: the raw material for wall/floor/ceiling regularisation.
+    plane_distance_ratio: 0.02
+    # Rebuild those planes as a clean Manhattan skeleton: an extra *-walls.glb plus *-structure.json
+    # carrying the room dimensions and each surface. Set false to keep only the raw TSDF mesh.
+    regularize: true
+    plane_snap_ratio: 0.01
+    # Pull near-planar vertices onto those planes: flat walls and floor, furniture untouched
+    # (*-fixed.glb). snap_ratio is how far a vertex may travel, relative to the scene depth.
+    snap_vertices: true
+    snap_ratio: 0.03
+    # Multi-view texture bake: xatlas UV unwrap + one projection per retained keyframe, giving a real
+    # texture atlas (*-textured.glb + *-textured.png) instead of per-vertex colour.
+    bake_texture: true
+    texture_size: 1024
+    # Colour frames kept for the bake; each costs roughly 0.6 MB (JPEG + half-res depth).
+    texture_keyframes: 40
+    # Grazing views below this |cos| are ignored: they smear one surface onto its neighbour.
+    texture_min_view_cosine: 0.2
+    # Pixels of outward bleed, so bilinear sampling never reads xatlas's empty gutter.
+    texture_dilate_pixels: 4
+    # Triangles per atlas sheet. A whole flat on one 1024 atlas leaves ~200 px per wall, so larger
+    # surfaces are split into several sheets, each with its own texture.
+    texture_max_atlas_triangles: 80000
+    # Per-frame exposure/white-balance normalisation, which kills the banding along seams.
+    texture_color_correction: true
+    export_format: glb
+
+render:
+  width: 960
+  height: 540
+  fps: 12
+  point_size: 2
+  fov_deg: 60.0
+  background: [8, 10, 14]
+  auto_orbit: true
+
+publish:
+  enabled: true
+  # Peer id prefix: the SFU/frontend uses it to recognise the 3D tile before metadata support lands.
+  peer_prefix: "recon-"
+  # ASCII only: the SFU decodes query params as ISO-8859-1 today, Chinese breaks the display name.
+  name: "3D Recon"
+  max_bitrate_kbps: 2000
+
+output:
+  # The WHIP stream is only a preview. The real model is a binary PLY written here on stop (and on
+  # POST /v1/sessions/{id}/export). Relative paths resolve against the working directory.
+  dir: "output/models"
+  export_on_stop: true
+  min_points: 1000
+
+metrics:
+  log_interval_s: 5
+  log_level: INFO

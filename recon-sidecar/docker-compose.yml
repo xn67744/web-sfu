@@ -1,0 +1,48 @@
+# Single-GPU deployment next to the SFU.
+#
+#   docker compose up -d --build
+#   curl http://127.0.0.1:9200/healthz
+#
+# Mount the model weights under ./models and set reconstructor.kind in config.yaml (or through the
+# environment below). Without weights the sidecar still runs with the synthetic reconstructor, which
+# is useful to verify the WHIP/WHEP plumbing before the GPU is ready.
+services:
+  recon:
+    build: .
+    image: recon-sidecar:latest
+    restart: unless-stopped
+    ports:
+      - "9200:9200"
+    extra_hosts:
+      # Lets the container reach an SFU running on the host (Linux).
+      - "host.docker.internal:host-gateway"
+    environment:
+      RECON_CONFIG: /app/config.yaml
+      RECON_SERVER__HOST: 0.0.0.0
+      RECON_SERVER__PORT: "9200"
+      # Same secret as sfu.auth.secret when the SFU enforces tokens.
+      RECON_AUTH__SECRET: ${RECON_AUTH_SECRET:-}
+      RECON_SFU__BASE_URL: ${RECON_SFU_BASE_URL:-http://host.docker.internal:8092}
+      # Must be reachable by the SFU and the browsers for ICE.
+      RECON_SFU__ANNOUNCED_IP: ${RECON_ANNOUNCED_IP:-127.0.0.1}
+      RECON_RECONSTRUCTOR__KIND: ${RECON_KIND:-synthetic}
+      RECON_PUBLISH__ENABLED: "true"
+      RECON_RENDER__WIDTH: ${RECON_WIDTH:-960}
+      RECON_RENDER__HEIGHT: ${RECON_HEIGHT:-540}
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./models:/models:ro
+      - ./data:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9200/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 40s

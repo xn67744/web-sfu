@@ -106,6 +106,9 @@ class SfuClient(private val options: SfuOptions) {
 				.putOpt("peerId", peerId)
 				.putOpt("token", options.token)
 				.put("autoSubscribe", options.autoSubscribe)
+			// Camera intrinsics / device capabilities travel with the join so the SFU can hand them
+			// to the 3D sidecar when reconstruction starts.
+			options.metadata?.takeIf { it.isNotEmpty() }?.let { join.put("metadata", JSONObject(it)) }
 			request("join", join) { joinResult ->
 				joinResult.onSuccess { info ->
 					val data = info ?: JSONObject()

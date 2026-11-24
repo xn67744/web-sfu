@@ -33,7 +33,9 @@ public final class Room {
 
 	void addPeer(Peer peer) {
 		peers.put(peer.id(), peer);
-		if (hostPeerId == null || hostPeerId.isEmpty()) {
+		// The 3D sidecar joins over WHIP before any human; it must not take the host seat.
+		boolean sidecar = "reconstruction".equals(peer.metadata().get("kind"));
+		if (!sidecar && (hostPeerId == null || hostPeerId.isEmpty())) {
 			hostPeerId = peer.id();
 		}
 	}

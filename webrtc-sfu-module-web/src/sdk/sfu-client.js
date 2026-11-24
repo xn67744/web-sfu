@@ -714,6 +714,30 @@
 			}
 			return this.request('setTranslation', data);
 		}
+
+		// ---------------------------------------------------------------- 3D reconstruction
+
+		/**
+		 * Starts the GPU sidecar's real-time 3D reconstruction for one publisher.
+		 * @param {string} peerId publisher whose video becomes the reconstruction input
+		 * @param {'phone'|'drone'} mode scene preset
+		 * @param {boolean} [autoPin] pin the 3D track as soon as it appears
+		 */
+		startReconstruction(peerId, mode, autoPin) {
+			const data = { peerId, mode: mode || 'phone' };
+			if (typeof autoPin === 'boolean') {
+				data.autoPin = autoPin;
+			}
+			return this.request('startReconstruction', data);
+		}
+
+		stopReconstruction(sessionId) {
+			return this.request('stopReconstruction', { sessionId });
+		}
+
+		reconstructionStatus(sessionId) {
+			return this.request('reconstructionStatus', { sessionId });
+		}
 	}
 
 	SfuClient.SfuError = SfuError;

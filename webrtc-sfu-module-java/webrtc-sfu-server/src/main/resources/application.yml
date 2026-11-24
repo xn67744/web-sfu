@@ -100,6 +100,20 @@ sfu:
     api-key: ""
     token-ttl: 12h
 
+  # Real-time 3D reconstruction. The sidecar subscribes to the target publisher over WHEP and
+  # publishes the rendered scene back as a normal video peer over WHIP (see tools/recon-sidecar).
+  # Empty token = the SFU mints a short-lived RECONSTRUCT token from sfu.auth.secret.
+  reconstruction:
+    # Turn on once the sidecar is deployed; the web card is hidden while this is false.
+    enabled: true
+    sidecar-url: http://127.0.0.1:9200
+    token: ""
+    # One GPU session per session; keep this at the number of GPUs the sidecar can serve.
+    max-sessions: 4
+    timeout-ms: 8000
+    # Pin the 3D track in the stage as soon as it appears.
+    auto-pin: true
+
   # SIP bridge (built with the "sip" Maven profile). The SIP side must speak WebRTC media (ICE + DTLS-SRTP),
   # e.g. a FreeSWITCH profile with WebRTC enabled.
   # Real-time zh/en speech translation. Audio stays forwarded; a GPU sidecar
