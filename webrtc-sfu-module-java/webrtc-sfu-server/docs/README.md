@@ -1,6 +1,6 @@
 # webrtc-sfu-server 文档索引
 
-现行 MTI SFU 媒体服务端（2.0），底座 **webrtc-java 0.20.0**。
+现行 图云 SFU 媒体服务端（2.0），底座 **webrtc-java 0.20.0**。
 
 | 文档 | 内容 |
 |---|---|

@@ -14,7 +14,7 @@
 	<version>2.0.0-SNAPSHOT</version>
 	<packaging>pom</packaging>
 	<name>webrtc-sfu-module-java</name>
-	<description>Java modules for MTI SFU — webrtc-java 0.20.0</description>
+	<description>Java modules for 图云 SFU — webrtc-java 0.20.0</description>
 
 	<modules>
 		<module>webrtc-sip-gateway</module>

@@ -1,4 +1,4 @@
-# MTI SFU 操作手册
+# 图云 SFU 操作手册
 
 面向部署、联调与日常使用。架构细节见 [DESIGN.md](../webrtc-sfu-module-java/webrtc-sfu-server/docs/DESIGN.md)。
 

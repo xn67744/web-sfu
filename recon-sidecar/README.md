@@ -10,6 +10,25 @@ WebRTC 视频流 → 实时 3D 重建 → 以一路普通视频轨发布回房�
 
 侧车对外表现为房间里的一个普通发布者（peerId 前缀 `recon-`），所以 Web 与 Android 都能像看普通视频一样看 3D 画面，SFU 媒体链路零改动。
 
+## 环境条件
+
+| 项 | 要求 | 说明 |
+|---|---|---|
+| Python | **3.10 – 3.12** | `setup_linux.sh` 会校验版本；Windows 脚本固定 3.11 |
+| GPU | NVIDIA，显存 **≥ 8 GB** | 单卡默认只跑 1 路真实重建（`reconstructor.max_sources`）；无 GPU 用 `synthetic` |
+| 驱动 | 支持 CUDA 12.4（`nvidia-smi` 的 CUDA Version ≥ 12.4，驱动 R550+） | 装的是 cu124 wheel |
+| 磁盘 | 源码约 1.2 GB + 权重约 4.8 GB | `third_party/` 不入库，按需 fetch |
+| 系统依赖 | Linux：`libgl1`、`libegl1`、`ffmpeg`（`--install-deps` 自动装）；Windows 不需要额外系统包 | 离屏渲染走 OpenGL/EGL；解码用 PyAV 内置 FFmpeg |
+| 端口 | HTTP **9200**；出站可达 SFU `8092` 与 UDP 端口段 | WHEP 入流 + WHIP 出流 |
+| 必需服务 | `webrtc-sfu-server`（默认 `127.0.0.1:8092`） | 只验证渲染可设 `publish.enabled=false` |
+
+依赖服务与各自安装文档：
+
+| 服务 | 必需 | 文档 |
+|---|---|---|
+| webrtc-sfu-server（8092） | ✅ | [Java 模块](../webrtc-sfu-module-java/README.md) |
+| 浏览器前端（5173） | ⬜ 看画面 | [webrtc-sfu-module-web](../webrtc-sfu-module-web/README.md) |
+
 ## 本地运行（不需要 WSL/Docker）
 
 ### Windows
@@ -85,6 +104,17 @@ curl -X POST http://127.0.0.1:9200/v1/sessions `
 
 侧车会以 `recon-<sessionId>` 发布一路 960×540@12fps 视频，前端把它当普通 tile 显示。
 
+## 启动后验证
+
+```bash
+curl http://127.0.0.1:9200/healthz     # 进程与 GPU
+curl http://127.0.0.1:9200/metrics     # 帧率、队列、丢帧、点数、显存
+```
+
+`healthz` 返回 200 只说明进程与渲染器就绪；真实模型能否用，还要看创建会话后返回的 `error` 字段——缺权重时是带安装提示的错误，不影响其他会话。
+
+前端要出现「更多 → 3D 实时重建」入口，SFU 侧还得打开开关：`sfu.reconstruction.enabled=true`，`sfu.reconstruction.sidecar-url` 指向本服务（默认 `http://127.0.0.1:9200`），改完**重启 SFU**。
+
 ## REST
 
 | 方法 | 路径 | 说明 |
@@ -111,6 +141,15 @@ reconstructor:
 ```
 
 - `mast3r_slam`：安装 MASt3R-SLAM（含权重）后可用；缺依赖时启动会话会返回带安装指引的 `error`，不影响其他会话。
+
+两个真实重建器的获取方式不同，别混：
+
+| kind | 需要什么 | 怎么装 |
+|---|---|---|
+| `vggt_window` | VGGT 源码 + 权重（约 4.8 GB） | 本仓库脚本：`scripts/fetch_third_party.ps1` / `.sh` |
+| `mast3r_slam` | 上游 `mast3r_slam` 包 + MASt3R 权重 | 按 [naver/mast3r](https://github.com/naver/mast3r) 自行安装，`python -c "import mast3r_slam.slam"` 能通过即可 |
+
+`mast3r_slam` 是用 `importlib.import_module("mast3r_slam.slam")` 加载的独立包，**不在 `third_party/`**，fetch 脚本不会拉它。
 - `vggt_window`：滑窗推理 + 重叠帧 Umeyama 对齐；`window` 控制每次推理的帧数，`align_min_overlap`/`align_max_residual` 控制对齐可信度。
 - 两者共用同一跟踪状态机（`tracking` / `lost` / `relocalizing` / `new_submap`）；新建子图时通过 `replaced_chunks=[0]` 让渲染端丢弃旧点云。
 - 无 GPU 时保持 `kind: synthetic`，整条「取流 → 重建 → 渲染 → 回推」链路仍可验证。

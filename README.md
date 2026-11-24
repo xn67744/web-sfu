@@ -1,4 +1,4 @@
-# MTI WebRTC SFU
+# 图云 WebRTC SFU
 
 单机版 WebRTC SFU（Selective Forwarding Unit）。浏览器、OBS/ffmpeg（WHIP）把媒体推到服务端，服务端按订阅关系转发给其他参与者；编码一致时直接转发编码帧，不一致、订阅者要求降档或网络拥塞时，只对这一路做转码。
 
@@ -22,6 +22,8 @@
 | [DESIGN.md](webrtc-sfu-module-java/webrtc-sfu-server/docs/DESIGN.md) | 服务端架构与协议 |
 | [DEVELOPER.md](webrtc-sfu-module-java/webrtc-sfu-server/docs/DEVELOPER.md) | 服务端开发指南 |
 | [web README](webrtc-sfu-module-web/README.md) | 前端与 SDK |
+| [RECON-3D.md](docs/RECON-3D.md) | 3D 实时重建：架构、接口、验收、排障 |
+| [TRANSLATION.md](docs/TRANSLATION.md) | 实时翻译：架构、信令对接、部署 |
 
 ---
 
@@ -62,7 +64,9 @@ webrtc-sfu/
 │   ├── webrtc-sip-gateway-demo/    ← 网关独立演示
 │   └── webrtc-demo/                ← 历史 demo（已用 0.20.0，非产品路径）
 ├── webrtc-sfu-module-web/          ← 会议前端
-└── webrtc-sfu-module-android/      ← Android 开会 + 话机（Gradle，协议 v2）
+├── webrtc-sfu-module-android/      ← Android 开会 + 话机（Gradle，协议 v2）
+├── recon-sidecar/                  ← 实时 3D 重建 GPU 侧车（Python，可选）
+└── tools/speech-translate/         ← 实时翻译 GPU 侧车（Python，可选）
 ```
 
 产品构建入口：仓库根 `pom.xml`。不再包含本地 webrtc-java 0.7 / jni / `webrtc-sfu-lib`。
@@ -85,7 +89,8 @@ webrtc-sfu/
 | 外部流 | 文件 / RTSP / HTTP-FLV / HLS 等接入；RTMP 可走 ffmpeg 中继 |
 | WHIP / WHEP | OBS、ffmpeg 推拉流 |
 | SIP | 外呼、来电进房（可选 profile） |
-| 实时翻译 | 收听者指定对方说中文或英文；GPU sidecar 合成译文，只送给这个人。架构与部署见 [docs/TRANSLATION.md](docs/TRANSLATION.md) |
+| 实时翻译 | 收听者指定对方说中文或英文；GPU sidecar 合成译文，只送给这个人。安装见 [tools/speech-translate](tools/speech-translate/README.md)，架构见 [docs/TRANSLATION.md](docs/TRANSLATION.md) |
+| 实时 3D 重建 | 侧车以 WHEP 订阅房间视频、重建点云后作为普通视频轨回推（`recon-<session>`）。安装见 [recon-sidecar](recon-sidecar/README.md)，设计见 [docs/RECON-3D.md](docs/RECON-3D.md) |
 | 鉴权 | 入会 HMAC；REST `X-Api-Key` |
 
 ---
@@ -119,6 +124,7 @@ Ubuntu 22.04 首次上机（非 Docker、含翻译/3D sidecar）见 **[首次部
 | `sfu.ice.min-port` / `max-port` | 媒体 UDP 范围，默认 40000–40999 |
 | `sfu.auth.secret` / `api-key` | 入会令牌与管理 API 密钥 |
 | `sfu.translation.*` | 实时翻译 sidecar 地址，默认 `ws://127.0.0.1:9108/v1/stream` |
+| `sfu.reconstruction.*` | 3D 重建 sidecar（`enabled`、`sidecar-url`，默认 `http://127.0.0.1:9200`） |
 | `sfu.sip.*` | SIP 桥接（`enabled`、`local-ip`、`domain`…） |
 | `sfu.ingest.ffmpeg-path` | 可选；纯 RTMP 时做中继 |
 
@@ -136,6 +142,8 @@ Ubuntu 22.04 首次上机（非 Docker、含翻译/3D sidecar）见 **[首次部
 | [webrtc-sip-gateway-demo](webrtc-sfu-module-java/webrtc-sip-gateway-demo/README.md) | 网关单独联调 |
 | [webrtc-demo](webrtc-sfu-module-java/webrtc-demo/README.md) | 历史 demo（对照用） |
 | [webrtc-sfu-module-android](webrtc-sfu-module-android/README.md) | Android 进房开会 + SFU 话机 |
+| [recon-sidecar](recon-sidecar/README.md) | 实时 3D 重建侧车：环境、安装、REST、重建器 |
+| [tools/speech-translate](tools/speech-translate/README.md) | 实时翻译侧车：环境、权重、变量、就绪日志 |
 
 ---
 

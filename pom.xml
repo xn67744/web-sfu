@@ -10,7 +10,7 @@
 	<packaging>pom</packaging>
 	<name>webrtc-sfu</name>
 	<description>
-		MTI WebRTC SFU product aggregator.
+		图云 WebRTC SFU product aggregator.
 		Modules share one reactor so sibling jars resolve without a prior install.
 		Spring Boot apps (server / sip-gateway-demo) still use spring-boot-starter-parent
 		as their Maven parent (single inheritance); being listed here is enough for a unified build.

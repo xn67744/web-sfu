@@ -2,8 +2,8 @@
   <div class="lobby">
     <header class="lobby-nav">
       <div class="brand-lockup">
-        <img class="brand-logo" :src="logoSrc" width="40" height="40" alt="MTI">
-        <span class="brand-name">MTI 视频会议</span>
+        <img class="brand-logo" :src="logoSrc" width="40" height="40" alt="图云">
+        <span class="brand-name">图云视频会议</span>
       </div>
       <a class="text-link" href="/demo/index.html">开发者测试页</a>
     </header>
