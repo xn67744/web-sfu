@@ -17,22 +17,30 @@ WebRTC 视频流 → 实时 3D 重建 → 以一路普通视频轨发布回房�
 ```powershell
 cd recon-sidecar
 powershell -ExecutionPolicy Bypass -File scripts/setup_windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts/fetch_third_party.ps1   # 一次性：VGGT 源码 + 权重
 powershell -ExecutionPolicy Bypass -File scripts/run_dev.ps1
 ```
 
 `setup_windows.ps1` 会创建 Python 3.11 虚拟环境、安装 CUDA 版 PyTorch 与侧车依赖，并做一次自检（GPU、opencv、aiortc）。
+
+`scripts/run_dev.ps1` 默认前台运行（输出在终端）；加 `-Background` 则写 `logs\sidecar.log` 与 `logs\sidecar.err`。
 
 ### Linux（Ubuntu 24.04+）
 
 ```bash
 cd recon-sidecar
 bash scripts/setup_linux.sh --install-deps   # 首次：sudo 装 python3-venv/ffmpeg/libgl1/libegl1
+bash scripts/fetch_third_party.sh            # 一次性：VGGT 源码 + 权重
 bash scripts/run_dev.sh
 ```
+
+`third_party/` 不入库（VGGT 示例资源约 60 MB、权重约 4.8 GB），首次需要跑上面的 fetch 脚本；只想跑合成点云可加 `--skip-weights`，约 1.2 GB 的源码装完即可。
 
 - 默认用系统 `python3`（Ubuntu 24.04 为 3.12）建 `.venv`，装 CUDA 12.4 版 PyTorch；
 - 无 GPU 的机器用 `bash scripts/setup_linux.sh --cpu`，只要合成点云则加 `--skip-torch`；
 - 编辑期热重载 `bash scripts/run_dev.sh --reload`，换端口 `--port 9300`；
+- 后台运行 `bash scripts/run_dev.sh --background`，日志写 `logs/sidecar.log` 与 `logs/sidecar.err`；
+- `logs/`、`third_party/`、`output/` 都在 `.gitignore` 里，运行产物和权重不会进提交；
 - 脚本是 LF 换行，若从 Windows 拷到 Linux 提示 `bad interpreter`，先 `sed -i 's/\r$//' scripts/*.sh` 或直接用 `bash scripts/xxx.sh`。
 
 ## GPU 部署（Docker）
@@ -57,6 +65,12 @@ $env:RECON_SOURCE__KIND = "file"
 $env:RECON_SOURCE__FILE = "D:\samples\room.mp4"
 $env:RECON_PUBLISH__ENABLED = "false"   # 只渲染，不发布
 python -m recon.main
+```
+
+```bash
+# Linux 等价写法
+RECON_SOURCE__KIND=file RECON_SOURCE__FILE=/data/room.mp4 RECON_PUBLISH__ENABLED=false \
+  bash scripts/run_dev.sh
 ```
 
 3. 无视频源时用 `synthetic` 重建器自带的运动点云验证渲染与发布：

@@ -205,11 +205,18 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 
 应看到 `2.11.0+cu128 True`。
 
-下载权重（Windows 用仓库里的脚本；Hugging Face 的 Python 客户端在这台机器上会卡住大文件，脚本改用 curl 镜像和 ModelScope）：
+下载权重（Windows 与 Ubuntu 各有一个脚本，模型清单一致；Hugging Face 的 Python 客户端在这台机器上会卡住大文件，脚本改用 curl 镜像和 ModelScope）：
 
 ```powershell
 cd tools/speech-translate
 powershell -File download-models.ps1
+python server.py
+```
+
+```bash
+# Ubuntu / macOS
+cd tools/speech-translate
+bash download-models.sh
 python server.py
 ```
 
@@ -230,8 +237,7 @@ listening on ws://127.0.0.1:9108/v1/stream engine=cuda
 
 ```bash
 pip install -r requirements.txt
-set SPEECH_ENGINE=mock
-python server.py
+SPEECH_ENGINE=mock python server.py      # Windows: set SPEECH_ENGINE=mock 后换行再 python server.py
 ```
 
 此时选中语言后只有一声提示音，字幕固定是 hello / 你好。

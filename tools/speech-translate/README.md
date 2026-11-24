@@ -44,15 +44,28 @@ PCM ─► 80Hz 高通 ─► Silero-VAD ─► 分段 ─► 降噪 + AGC ─�
 cd tools/speech-translate
 python -m pip install torch==2.11.0+cu128 --index-url https://download.pytorch.org/whl/cu128
 python -m pip install -r requirements-gpu.txt
-powershell -File download-models.ps1      # 缺哪个补哪个，可重复执行
 python server.py
 ```
+
+权重按平台选一个下载脚本（缺哪个补哪个，可重复执行）：
+
+```bash
+# Windows
+powershell -File download-models.ps1
+
+# Ubuntu / macOS（需要 curl；用 bash 调用就不依赖可执行位）
+bash download-models.sh
+```
+
+`download-models.sh` 与 `.ps1` 的模型清单一致；在 Ubuntu 上用 `pwsh -File download-models.ps1` 也可以，脚本会自动区分 `curl` 与 `curl.exe`。
+
+`server.py` 本身没有 Windows 专属代码（模型路径相对脚本目录解析），Linux 上装好驱动和依赖即可直接运行。
 
 PyPI 上的 `torch` 是 CPU 版，装上之后日志会是 `CUDA is not available`，翻译会变成一声提示音。RTX 显卡必须用上面的 cu128 安装命令。
 
 显存大约 6–7 GB（SenseVoice + Qwen2.5-1.5B + CosyVoice）。8 GB 的卡够用；只有 6 GB 时设 `SPEECH_MT=marian` 换成 Opus-MT。
 
-`download-models.ps1` 会先拉 Qwen2.5-1.5B。它失败也不影响启动：`SPEECH_MT=auto` 会自动退回已经下载好的 Opus-MT。
+`download-models.ps1` / `.sh` 会先拉 Qwen2.5-1.5B。它失败也不影响启动：`SPEECH_MT=auto` 会自动退回已经下载好的 Opus-MT。
 
 延迟参考（RTX 4070 Laptop，单路）：一句话结束到字幕约 0.6–1.2 秒，语音再晚 0.5–1.5 秒；连续长句按软断句 6 秒左右开始出。
 
@@ -70,8 +83,7 @@ PyPI 上的 `torch` 是 CPU 版，装上之后日志会是 `CUDA is not availabl
 
 ```bash
 pip install -r requirements.txt
-set SPEECH_ENGINE=mock
-python server.py
+SPEECH_ENGINE=mock python server.py      # Windows: set SPEECH_ENGINE=mock 后换行再 python server.py
 ```
 
 选中语言后会听到一声提示音，字幕是固定的 “hello / 你好”，不是真正的翻译。

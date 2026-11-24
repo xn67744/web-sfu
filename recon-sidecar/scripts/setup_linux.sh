@@ -137,6 +137,10 @@ fi
 cat <<'EOF'
 
 done. next:
+  # one-off: third_party/ is git-ignored (VGGT source + ~4.8 GB weights)
+  bash scripts/fetch_third_party.sh
   bash scripts/run_dev.sh
+  # detached, logs to logs/sidecar.log + logs/sidecar.err:
+  bash scripts/run_dev.sh --background
   # file replay: RECON_SOURCE__KIND=file RECON_SOURCE__FILE=/data/room.mp4 bash scripts/run_dev.sh
 EOF

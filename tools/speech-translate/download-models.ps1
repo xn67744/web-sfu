@@ -4,6 +4,9 @@ $ErrorActionPreference = "Stop"
 $root = Join-Path $PSScriptRoot "models"
 $mirror = "https://hf-mirror.com"
 
+# Windows ships curl.exe; Linux/macOS pwsh only has `curl`. Same binary, different name.
+$curl = if (Get-Command curl.exe -ErrorAction SilentlyContinue) { 'curl.exe' } else { 'curl' }
+
 $files = @(
   @{ repo = "Helsinki-NLP/opus-mt-zh-en"; dir = "opus-mt-zh-en"; file = "config.json" },
   @{ repo = "Helsinki-NLP/opus-mt-zh-en"; dir = "opus-mt-zh-en"; file = "generation_config.json" },
@@ -58,7 +61,7 @@ foreach ($item in $files) {
   $dest = Join-Path $destDir $item.file
   $url = "$mirror/$($item.repo)/resolve/main/$($item.file)"
   Write-Host "GET $($item.dir)/$($item.file)"
-  & curl.exe -L --fail --retry 8 --retry-delay 2 --retry-all-errors -C - --silent --show-error -o $dest $url
+  & $curl -L --fail --retry 8 --retry-delay 2 --retry-all-errors -C - --silent --show-error -o $dest $url
   if ($LASTEXITCODE -ne 0) {
     throw "download failed: $($item.file)"
   }

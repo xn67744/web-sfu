@@ -103,7 +103,7 @@ def _require_local(key):
         return str(path)
     if key != "asr" and (path / "config.json").is_file():
         return str(path)
-    raise RuntimeError(f"models/{folder} 不在，先跑 download-models.ps1；本次请求只出字幕不配音/不翻译")
+    raise RuntimeError(f"models/{folder} 不在，先跑 download-models.ps1 / .sh；本次请求只出字幕不配音/不翻译")
 
 
 def _rms(samples: np.ndarray) -> float:
@@ -578,7 +578,7 @@ class GpuEngine:
             # 35 s per HEAD with five retries, and the caller is holding the load lock the whole
             # time, which stalls every translation in flight.
             LOG.info("models/%s not on disk, translator falls back to Opus-MT "
-                     "(run download-models.ps1 to enable Qwen2.5)", folder)
+                     "(run download-models.ps1 / .sh to enable Qwen2.5)", folder)
             return False
         try:
             from transformers import AutoModelForCausalLM, AutoTokenizer

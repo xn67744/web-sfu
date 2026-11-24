@@ -250,7 +250,7 @@ sfu.ice.announced-ip: 192.168.1.10
 cd tools/speech-translate
 python -m pip install torch==2.11.0+cu128 --index-url https://download.pytorch.org/whl/cu128
 python -m pip install -r requirements-gpu.txt
-powershell -File download-models.ps1
+powershell -File download-models.ps1      # Ubuntu / macOS: bash download-models.sh
 python server.py
 ```
 

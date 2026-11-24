@@ -81,6 +81,9 @@ reconstructor:
 
 缺权重/依赖时启动会话会返回带安装提示的 `error`，不影响其他会话；`kind: synthetic` 始终可用。
 
+本地开发先跑 `scripts/fetch_third_party.ps1`（Windows）或 `bash scripts/fetch_third_party.sh`（Linux）：
+`third_party/` 不入库（VGGT 示例资源约 60 MB、权重约 4.8 GB），仓库里只有下载脚本。
+
 ### 2.3 侧车与 SFU 鉴权
 
 - SFU 端 `sfu.auth.secret` 与侧车 `auth.secret` 必须一致。
