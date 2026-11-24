@@ -1,0 +1,42 @@
+# 上传到服务器：/app/webrtc_sfu/mti-sfu/config/application-prod.yml
+# 启动时追加：
+#   --spring.config.additional-location=file:/app/webrtc_sfu/mti-sfu/config/application-prod.yml
+# 同机部署：翻译 9108、3D 9200 只走 127.0.0.1。浏览器媒体地址用本机局域网 IP。
+
+server:
+  # 192.168.0.170 上的 inspection-nginx 已占用宿主机 8092，SFU 改用 18092。
+  port: 18092
+
+sfu:
+  ice:
+    announced-ip: 192.168.0.170
+    min-port: 40000
+    max-port: 40999
+
+  auth:
+    # 空表示暂不校验入会令牌和管理接口密钥，仅适合当前内网。
+    secret: ""
+    api-key: ""
+    token-ttl: 12h
+
+  recording:
+    dir: /app/webrtc_sfu/mti-sfu/recordings
+  ingest:
+    media-dir: /app/webrtc_sfu/mti-sfu/media
+    ffmpeg-path: ffmpeg
+
+  translation:
+    enabled: true
+    sidecar-url: ws://127.0.0.1:9108/v1/stream
+    chunk-ms: 200
+
+  reconstruction:
+    enabled: true
+    sidecar-url: http://127.0.0.1:9200
+    token: ""
+    max-sessions: 1
+    timeout-ms: 8000
+    auto-pin: true
+
+  sip:
+    enabled: false

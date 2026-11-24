@@ -6,9 +6,9 @@
 | 项 | 约定 |
 |---|---|
 | 代码目录 | `/app/webrtc_sfu/webrtc-sfu`（按实际修改） |
-| 运行目录 | `/opt/mti-sfu` |
+| 运行目录 | `/app/webrtc_sfu/mti-sfu` |
 | 前端静态 | `/var/www/sfu-web` |
-| SFU | TCP `8092`；媒体 UDP `40000`–`40999` |
+| SFU | TCP `18092`（本机 `8092` 已被 `inspection-nginx` 占用）；媒体 UDP `40000`–`40999` |
 | 翻译 sidecar | 本机 `127.0.0.1:9108`（勿对公网） |
 | 3D recon sidecar | 本机 `127.0.0.1:9200`（勿对公网） |
 | 对外入口 | Nginx `443`（HTTPS） |
@@ -35,7 +35,7 @@ hostname -I         # 记下可达 IP，后面填 announced-ip
 | Maven | 3.6.3+（建议 3.8+；构建失败可升 3.9.x） |
 | Node.js | 18+（仅构建前端） |
 | GPU | NVIDIA 驱动；翻译约 6–7 GB 显存；3D 另占显存 |
-| 网络 | 放行 TCP 443（或 8092）+ UDP 40000–40999 |
+| 网络 | 放行 TCP 443（或 18092）+ UDP 40000–40999 |
 
 确认仓库完整，并切到与开发机相同的分支。当前开发分支是 **`feature/recon-3d`**（远程 `origin/feature/recon-3d`，Gitee `https://gitee.com/longsanduan/webrtc-sfu.git`）。`download-models.sh` 在这个分支上；停在别的分支时目录里只有 `download-models.ps1`。
 
@@ -103,33 +103,41 @@ export PIP_DEFAULT_TIMEOUT=1000
 
 ## 2. 编译 SFU（跳过 SIP）
 
+切换分支或拉取代码后用 `clean`，避免 `target/` 里留下旧分支的 class。
+
 ```bash
-cd "$REPO"
-mvn -DskipTests -DskipSip package
+cd /app/webrtc_sfu/webrtc-sfu
+git branch --show-current
+git pull
+mvn -DskipTests -DskipSip clean package
 ```
 
-产物：
+`git branch` 应显示 `feature/recon-3d`。产物：
 
 `webrtc-sfu-module-java/webrtc-sfu-server/target/webrtc-sfu-server-2.0.0-SNAPSHOT.jar`
 
 需要 SIP 时去掉 `-DskipSip`，并另行配置 `sfu.sip.*`（见 [OPERATION.md](../OPERATION.md) §7）。
 
-整理运行目录：
+拷到运行目录。运行目录与源码目录同级，不在 Git 仓库里。jar 由 `java -jar` 读取，保持 `-rw-r--r--` 即可，不要 `chmod +x`。
 
 ```bash
-sudo mkdir -p /opt/mti-sfu/{bin,config,recordings,media,logs}
-sudo cp "$REPO/webrtc-sfu-module-java/webrtc-sfu-server/target/webrtc-sfu-server-2.0.0-SNAPSHOT.jar" \
-  /opt/mti-sfu/bin/webrtc-sfu-server.jar
+mkdir -p /app/webrtc_sfu/mti-sfu/{bin,config,recordings,media,logs}
+cp /app/webrtc_sfu/webrtc-sfu/webrtc-sfu-module-java/webrtc-sfu-server/target/webrtc-sfu-server-2.0.0-SNAPSHOT.jar \
+  /app/webrtc_sfu/mti-sfu/bin/webrtc-sfu-server.jar
+ls -lh /app/webrtc_sfu/mti-sfu/bin/webrtc-sfu-server.jar
 ```
 
 ---
 
 ## 3. 写入 SFU 生产配置
 
+当前这台服务器（`192.168.0.170`，三个进程同机）可直接使用同目录的 [application-prod.yml](application-prod.yml)，上传到 `/app/webrtc_sfu/mti-sfu/config/application-prod.yml`。其它机器把其中的 `announced-ip` 改成自己的可达 IP。下面是等价的手工写入方式。
+
 ```bash
-sudo tee /opt/mti-sfu/config/application-prod.yml >/dev/null <<EOF
+sudo tee /app/webrtc_sfu/mti-sfu/config/application-prod.yml >/dev/null <<EOF
 server:
-  port: 8092
+  # 本机 inspection-nginx 已映射宿主机 8092，SFU 使用 18092
+  port: 18092
 
 sfu:
   ice:
@@ -148,9 +156,9 @@ sfu:
     token-ttl: 12h
 
   recording:
-    dir: /opt/mti-sfu/recordings
+    dir: /app/webrtc_sfu/mti-sfu/recordings
   ingest:
-    media-dir: /opt/mti-sfu/media
+    media-dir: /app/webrtc_sfu/mti-sfu/media
     ffmpeg-path: ffmpeg
 
   translation:
@@ -171,7 +179,46 @@ sfu:
 EOF
 ```
 
-云主机 / NAT 后 **必须** 填对 `announced-ip`，否则常见「能进房、无画面」。
+云主机 / NAT 后 **必须** 填对 `announced-ip`，否则常见「能进房、无画面」。本机填 `192.168.0.170`。
+
+### 前台启动
+
+三个进程各开一个终端，不要放在同一个窗口里。启动顺序：翻译 → 3D → SFU。jar 通过 `--spring.config.additional-location` 加载外部配置，同名项覆盖 jar 内的 `application.yml`。
+
+```bash
+# 终端 1：翻译 sidecar（:9108，仅本机）
+cd /app/webrtc_sfu/webrtc-sfu/tools/speech-translate
+source .venv/bin/activate
+python server.py
+# 期望：listening on ws://127.0.0.1:9108/v1/stream engine=cuda
+
+# 终端 2：3D recon sidecar（:9200，仅本机）
+cd /app/webrtc_sfu/webrtc-sfu/recon-sidecar
+bash scripts/run_dev.sh
+# 另开终端：curl http://127.0.0.1:9200/healthz
+
+# 终端 3：SFU（:18092）
+cd /app/webrtc_sfu/mti-sfu
+java -Xms512m -Xmx2g \
+  -jar /app/webrtc_sfu/mti-sfu/bin/webrtc-sfu-server.jar \
+  --spring.config.additional-location=file:/app/webrtc_sfu/mti-sfu/config/application-prod.yml
+# 另开终端：curl http://127.0.0.1:18092/actuator/health
+```
+
+`8092` 已被容器 `inspection-nginx`（`0.0.0.0:8092->92/tcp`）占用，不要停该容器，也不要再把 SFU 绑回 `8092`。3D 侧车连本机 SFU，`recon-sidecar/config.yaml` 应为：
+
+```yaml
+sfu:
+  base_url: "http://127.0.0.1:18092"
+  ws_url: "ws://127.0.0.1:18092/ws"
+  announced_ip: "127.0.0.1"
+```
+
+端口被占用时先查再停掉旧的 SFU 进程，不要结束 `docker-proxy`：
+
+```bash
+ss -ltnp | grep 18092
+```
 
 ---
 
@@ -266,9 +313,32 @@ sed -i 's/\r$//' scripts/*.sh
 export PIP_DEFAULT_TIMEOUT=1000
 # 脚本内部升级 pip / 装依赖会走清华源；torch 仍从 cu124 官方源安装
 bash scripts/setup_linux.sh --install-deps
+```
+
+`setup_linux.sh` 结束时会打印 `done. next:`。接着拉取 VGGT 源码。直接让脚本去 `git clone` GitHub 时，国内服务器常见 `curl 56` / `early EOF`。用下面这条已在 Ubuntu 22.04 上克隆成功的命令（约 62 MB）：
+
+```bash
+cd "$REPO/recon-sidecar"
+# 只有上次克隆中断、目录不完整时才删除；已经克隆成功不要删
+# rm -rf third_party/vggt-main
+git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 \
+  clone --depth 1 --branch main \
+  https://github.com/facebookresearch/vggt.git third_party/vggt-main
+```
+
+看到 `Resolving deltas: 100%` 后下载权重。这台服务器访问不了 `huggingface.co`，必须走镜像。脚本发现 `third_party/vggt-main/vggt` 已存在会跳过克隆，只下 `facebook/VGGT-1B`（`model.safetensors` 约 4.7 GB）：
+
+```bash
+cd "$REPO/recon-sidecar"
+export HF_ENDPOINT=https://hf-mirror.com
 bash scripts/fetch_third_party.sh
-# 只想先打通链路、暂不下约 4.8 GB 权重：
-# bash scripts/fetch_third_party.sh --skip-weights
+# 只要源码、先不下载权重：bash scripts/fetch_third_party.sh --skip-weights
+```
+
+正常结束的两行是 `third_party/vggt-main already present` 和 `done. third_party/ is git-ignored`。核对：
+
+```bash
+ls -lh third_party/vggt-weights/model.safetensors
 ```
 
 脚本在 `pip install torch` 处超时：多执行一次上面的 `setup_linux.sh`（缓存可复用）。仍失败则手动装 CUDA torch 后再跑脚本（脚本发现已安装会跳过重复下载的大包，或直接 `--skip-torch` 仅当只要合成点云）：
@@ -290,8 +360,8 @@ auth:
   secret: "<与 SFU AUTH_SECRET 相同>"
 
 sfu:
-  base_url: "http://127.0.0.1:8092"
-  ws_url: "ws://127.0.0.1:8092/ws"
+  base_url: "http://127.0.0.1:18092"
+  ws_url: "ws://127.0.0.1:18092/ws"
   announced_ip: "<与 SFU_IP 相同>"
 
 # 先验证链路可用 synthetic；有 GPU+权重后再改 vggt_window / mast3r_slam
@@ -323,7 +393,7 @@ ExecStart=${REPO}/recon-sidecar/scripts/run_dev.sh
 Restart=on-failure
 RestartSec=5
 Environment=RECON_CONFIG=${REPO}/recon-sidecar/config.yaml
-Environment=RECON_SFU__BASE_URL=http://127.0.0.1:8092
+Environment=RECON_SFU__BASE_URL=http://127.0.0.1:18092
 Environment=RECON_SFU__ANNOUNCED_IP=${SFU_IP}
 Environment=RECON_AUTH__SECRET=${AUTH_SECRET}
 
@@ -349,10 +419,10 @@ Wants=mti-speech-translate.service mti-recon.service
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/mti-sfu
+WorkingDirectory=/app/webrtc_sfu/mti-sfu
 ExecStart=/usr/bin/java -Xms512m -Xmx2g \
-  -jar /opt/mti-sfu/bin/webrtc-sfu-server.jar \
-  --spring.config.additional-location=file:/opt/mti-sfu/config/application-prod.yml
+  -jar /app/webrtc_sfu/mti-sfu/bin/webrtc-sfu-server.jar \
+  --spring.config.additional-location=file:/app/webrtc_sfu/mti-sfu/config/application-prod.yml
 Restart=on-failure
 RestartSec=5
 LimitNOFILE=65535
@@ -364,7 +434,7 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now mti-speech-translate mti-recon mti-sfu
 
-curl -s http://127.0.0.1:8092/actuator/health
+curl -s http://127.0.0.1:18092/actuator/health
 curl -s http://127.0.0.1:9200/healthz
 ```
 
@@ -409,7 +479,7 @@ server {
   }
 
   location /ws {
-    proxy_pass http://127.0.0.1:8092;
+    proxy_pass http://127.0.0.1:18092;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
@@ -417,9 +487,9 @@ server {
     proxy_read_timeout 3600s;
   }
 
-  location /api/  { proxy_pass http://127.0.0.1:8092; }
-  location /whip/ { proxy_pass http://127.0.0.1:8092; }
-  location /whep/ { proxy_pass http://127.0.0.1:8092; }
+  location /api/  { proxy_pass http://127.0.0.1:18092; }
+  location /whip/ { proxy_pass http://127.0.0.1:18092; }
+  location /whep/ { proxy_pass http://127.0.0.1:18092; }
 }
 EOF
 
@@ -438,12 +508,12 @@ sudo ufw allow 22/tcp
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 sudo ufw allow 40000:40999/udp
-# 不要对公网开放 8092 / 9108 / 9200（除非明确需要直连调试）
+# 不要对公网开放 18092 / 9108 / 9200（除非明确需要直连调试）
 sudo ufw enable
 sudo ufw status
 ```
 
-云厂商安全组同步放行：**443/TCP**（或调试用 8092）+ **40000–40999/UDP**。
+云厂商安全组同步放行：**443/TCP**（或调试用 18092）+ **40000–40999/UDP**。
 
 ---
 
@@ -451,7 +521,7 @@ sudo ufw status
 
 | 步骤 | 操作 | 期望 |
 |---|---|---|
-| SFU 健康 | `curl http://127.0.0.1:8092/actuator/health` | UP |
+| SFU 健康 | `curl http://127.0.0.1:18092/actuator/health` | UP |
 | 翻译 | `journalctl -u mti-speech-translate` | `engine=cuda` |
 | 3D | `curl http://127.0.0.1:9200/healthz` | `gpu.available` 等正常 |
 | 开会 | 两浏览器打开 `https://<域名>/?room=demo` | 互看互听 |
@@ -467,7 +537,7 @@ sudo ufw status
 | 非本机打不开摄像头 | 是否 HTTPS |
 | 翻译只有提示音 | 装成了 CPU 版 torch，或 `SPEECH_ENGINE=mock` |
 | 3D 卡片不显示 | `sfu.reconstruction.enabled=true` 且已重启 SFU |
-| 录制找不到 | `/opt/mti-sfu/recordings` 权限与工作目录 |
+| 录制找不到 | `/app/webrtc_sfu/mti-sfu/recordings` 权限与工作目录 |
 
 ---
 
@@ -492,7 +562,12 @@ bash download-models.sh && deactivate
 # 4) 3D sidecar（依赖 §1 的 pip 镜像）
 cd /app/webrtc_sfu/webrtc-sfu/recon-sidecar
 sed -i 's/\r$//' scripts/*.sh
+export PIP_DEFAULT_TIMEOUT=1000
 bash scripts/setup_linux.sh --install-deps
+git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 \
+  clone --depth 1 --branch main \
+  https://github.com/facebookresearch/vggt.git third_party/vggt-main
+export HF_ENDPOINT=https://hf-mirror.com
 bash scripts/fetch_third_party.sh
 
 # 5) 前端
@@ -512,7 +587,7 @@ cd "$REPO"
 git pull   # 或重新同步代码
 mvn -DskipTests -DskipSip package
 sudo cp webrtc-sfu-module-java/webrtc-sfu-server/target/webrtc-sfu-server-2.0.0-SNAPSHOT.jar \
-  /opt/mti-sfu/bin/webrtc-sfu-server.jar
+  /app/webrtc_sfu/mti-sfu/bin/webrtc-sfu-server.jar
 sudo systemctl restart mti-sfu
 
 cd webrtc-sfu-module-web && npm i && npm run build
@@ -526,13 +601,13 @@ sidecar 依赖或模型变更时，进入对应目录重新 `pip install` / `dow
 
 ```text
 /app/webrtc_sfu/webrtc-sfu/          源码
-/opt/mti-sfu/bin/                    SFU jar
-/opt/mti-sfu/config/                 application-prod.yml
-/opt/mti-sfu/recordings/             录制
-/opt/mti-sfu/media/                  接入媒体文件
+/app/webrtc_sfu/mti-sfu/bin/                    SFU jar
+/app/webrtc_sfu/mti-sfu/config/                 application-prod.yml
+/app/webrtc_sfu/mti-sfu/recordings/             录制
+/app/webrtc_sfu/mti-sfu/media/                  接入媒体文件
 /var/www/sfu-web/                    前端 dist
 
-8092/tcp   SFU HTTP/WS（本机）
+18092/tcp  SFU HTTP/WS（本机；8092 已被 inspection-nginx 占用）
 9108/tcp   翻译 sidecar（本机）
 9200/tcp   recon sidecar（本机）
 40000-40999/udp  WebRTC 媒体
