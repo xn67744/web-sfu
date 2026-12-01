@@ -379,6 +379,18 @@
 
 			<LinearLayout style="@style/DockItem">
 				<ImageButton
+					android:id="@+id/btnShareScreen"
+					style="@style/DockButton"
+					android:contentDescription="共享屏幕"
+					android:src="@drawable/ic_share_screen" />
+				<TextView
+					android:id="@+id/labelShareScreen"
+					style="@style/DockLabel"
+					android:text="共享屏幕" />
+			</LinearLayout>
+
+			<LinearLayout style="@style/DockItem">
+				<ImageButton
 					android:id="@+id/btnPeople"
 					style="@style/DockButton"
 					android:contentDescription="成员"

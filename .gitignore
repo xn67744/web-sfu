@@ -111,3 +111,13 @@ agent-transcripts/
 
 # ---- CodeBuddy local project data / plans (never committed) ----
 .codebuddy/
+
+# ---- Python 缓存 ----
+__pycache__/
+*.pyc
+
+# ---- git filter-branch 临时目录 ----
+.git-rewrite/
+
+# ---- git filter-branch 临时目录 ----
+.git-rewrite/

@@ -6,6 +6,10 @@
 	<uses-permission android:name="android.permission.CAMERA" />
 	<uses-permission android:name="android.permission.RECORD_AUDIO" />
 	<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+	<!-- 屏幕共享：采集期间靠 mediaProjection 类型的前台服务保活（Android 14+ 强制要求）。 -->
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
 	<uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 	<uses-feature android:name="android.software.leanback" android:required="false" />
@@ -43,5 +47,11 @@
 			android:exported="false"
 			android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
 			android:windowSoftInputMode="adjustResize" />
+
+		<!-- 共享屏幕期间的前台服务；离开房间或手动停止时关闭。 -->
+		<service
+			android:name=".ScreenShareService"
+			android:exported="false"
+			android:foregroundServiceType="mediaProjection" />
 	</application>
 </manifest>

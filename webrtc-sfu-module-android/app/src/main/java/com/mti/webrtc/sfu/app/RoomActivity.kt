@@ -1,9 +1,12 @@
 package com.mti.webrtc.sfu.app
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -23,6 +26,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.mti.webrtc.sfu.app.camera.CameraIntrinsics
+import com.mti.webrtc.sfu.app.screen.AppAudioCapture
+import com.mti.webrtc.sfu.app.screen.ScreenSharer
 import com.mti.webrtc.sfu.app.databinding.ActivityRoomBinding
 import com.mti.webrtc.sfu.sdk.RemoteTrackInfo
 import com.mti.webrtc.sfu.sdk.SfuClient
@@ -35,6 +40,7 @@ import org.webrtc.Camera2Enumerator
 import org.webrtc.CameraVideoCapturer
 import org.webrtc.EglBase
 import org.webrtc.MediaConstraints
+import org.webrtc.MediaStreamTrack
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoCapturer
 import org.webrtc.VideoSource
@@ -55,6 +61,12 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	private var localVideo: VideoTrack? = null
 	private var localAudio: AudioTrack? = null
 	private var surfaceHelper: SurfaceTextureHelper? = null
+	/** 屏幕共享：采集器、已发布的屏幕轨，以及当前是否处于共享中。 */
+	private var screenSharer: ScreenSharer? = null
+	private var localScreen: VideoTrack? = null
+	private var sharingScreen = false
+	/** 应用内音频采集（验证阶段只打日志，不进流）。 */
+	private var appAudio: AppAudioCapture? = null
 	private var stageTrack: VideoTrack? = null
 	private var useFront = true
 	private var published = false
@@ -122,6 +134,18 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		}
 	}
 
+	/** 系统屏幕共享授权。Android 14 起每次共享都必须重新征得同意，不能复用上次的结果。 */
+	private val screenLauncher = registerForActivityResult(
+		ActivityResultContracts.StartActivityForResult()
+	) { result ->
+		val data = result.data
+		if (result.resultCode != Activity.RESULT_OK || data == null) {
+			toast("已取消共享")
+			return@registerForActivityResult
+		}
+		startScreenShare(result.resultCode, data)
+	}
+
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		binding = ActivityRoomBinding.inflate(layoutInflater)
@@ -144,6 +168,7 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 
 		binding.btnMic.setOnClickListener { toggleMic() }
 		binding.btnCam.setOnClickListener { toggleCam() }
+		binding.btnShareScreen.setOnClickListener { toggleScreenShare() }
 		binding.btnSpeaker.setOnClickListener { toggleSpeaker() }
 		binding.btnPeople.setOnClickListener { togglePeople() }
 		binding.btnPeopleCount.setOnClickListener { togglePeople() }
@@ -299,6 +324,119 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		}
 	}
 
+	/**
+	 * 共享整个屏幕。授权后由前台服务保活，用户按 Home 去操作别的应用（比如全屏播 bilibili），
+	 * 屏幕内容会作为 source=screen 的视频轨发给房间里的所有人。
+	 */
+	private fun toggleScreenShare() {
+		if (sharingScreen) {
+			stopScreenShare()
+			toast("已停止共享")
+			return
+		}
+		if (client == null) {
+			toast("还没连上房间")
+			return
+		}
+		try {
+			screenLauncher.launch(ScreenSharer.requestIntent(this))
+		} catch (t: Throwable) {
+			Log.w(TAG, "screen capture intent failed", t)
+			toast("无法发起屏幕共享")
+		}
+	}
+
+	private fun startScreenShare(resultCode: Int, data: Intent) {
+		val c = client ?: return
+		// Android 14+ 要求 getMediaProjection 之前 mediaProjection 类型的前台服务已在运行，
+		// 而 ScreenCapturerAndroid 是在构造时去取投影的，所以顺序不能反。
+		ScreenShareService.start(this) onReady@{ ready ->
+			if (!ready) {
+				toast("无法启动屏幕共享服务")
+				return@onReady
+			}
+			if (isFinishing || isDestroyed) {
+				ScreenShareService.stop(this)
+				return@onReady
+			}
+			val sharer = ScreenSharer(this)
+			// 用户从系统状态栏点「停止共享」时，系统会回调这里。
+			sharer.onStopped = {
+				if (!leaving && sharingScreen) {
+					toast("屏幕共享已结束")
+					stopScreenShare(notifyPeer = true)
+				}
+			}
+			sharer.start(resultCode, data) { result ->
+				result.onSuccess { track ->
+					screenSharer = sharer
+					localScreen = track
+					sharingScreen = true
+					refreshControls()
+					refreshStage()
+					c.publish(listOf<Pair<MediaStreamTrack, String>>(track to "screen")) { pub ->
+						if (pub.isFailure) {
+							toast("发布屏幕画面失败：${pub.exceptionOrNull()?.message}")
+							stopScreenShare(notifyPeer = false)
+						}
+					}
+					toast("已开始共享屏幕，切到其他应用即可演示")
+					startAppAudioCapture(sharer.mediaProjection)
+				}.onFailure {
+					sharer.stop()
+					ScreenShareService.stop(this)
+					toast("无法采集屏幕：${it.message}")
+				}
+			}
+		}
+	}
+
+	/**
+	 * 验证用：跟着屏幕共享一起采集其他应用正在播放的声音。
+	 * 现在只统计音量写日志；确认设备与目标应用允许回放捕获之后，再接编码和推流。
+	 */
+	@Suppress("NewApi")
+	private fun startAppAudioCapture(projection: android.media.projection.MediaProjection?) {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+			Log.w(TAG, "app audio capture needs API 29+, skip")
+			return
+		}
+		if (projection == null) {
+			Log.w(TAG, "no media projection, skip app audio capture")
+			return
+		}
+		val capture = AppAudioCapture(projection)
+		val started = capture.start()
+		Log.i(TAG, "app audio capture start=$started")
+		if (started) {
+			appAudio = capture
+		}
+	}
+
+	/**
+	 * [notifyPeer] 为 true 时走 unpublish，让服务端真正删掉这一路；
+	 * 退出房间时连接马上就要关，直接释放更省事。
+	 */
+	private fun stopScreenShare(notifyPeer: Boolean = true) {
+		val track = localScreen
+		val wasSharing = sharingScreen
+		localScreen = null
+		sharingScreen = false
+		if (track != null && notifyPeer && !leaving) {
+			client?.unpublish(track) { }
+		}
+		// 音频采集依赖同一个投影，先停它再收投影。
+		appAudio?.stop()
+		appAudio = null
+		screenSharer?.stop()
+		screenSharer = null
+		ScreenShareService.stop(this)
+		if (wasSharing && ::binding.isInitialized && !isFinishing && !isDestroyed) {
+			refreshControls()
+			refreshStage()
+		}
+	}
+
 	private fun toggleMic() {
 		val track = localAudio
 		if (track == null) {
@@ -336,6 +474,9 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		binding.btnCam.setImageResource(if (camOn) R.drawable.ic_cam else R.drawable.ic_cam_off)
 		binding.btnCam.isActivated = !camOn
 		binding.labelCam.text = if (camOn) "关闭视频" else "开启视频"
+		binding.btnShareScreen.isActivated = sharingScreen
+		binding.btnShareScreen.contentDescription = if (sharingScreen) "停止共享屏幕" else "共享屏幕"
+		binding.labelShareScreen.text = if (sharingScreen) "停止共享" else "共享屏幕"
 	}
 
 	private fun setStatus(text: String, kind: Int) {
@@ -621,7 +762,9 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		val track = when (stageId) {
 			"cinema" -> pickCinemaVideo()?.track as? VideoTrack
 			"local" -> localVideo?.takeIf { camOn() }
-			else -> remoteVideos.values.firstOrNull { it.peerId == stageId && !isCinemaVideo(it) }?.track as? VideoTrack
+			// 对方在共享屏幕时优先显示屏幕轨：那才是他此刻想让大家看的内容。
+			else -> remoteVideos.values.firstOrNull { it.peerId == stageId && isScreenVideo(it) }?.track as? VideoTrack
+				?: remoteVideos.values.firstOrNull { it.peerId == stageId && !isCinemaVideo(it) }?.track as? VideoTrack
 				?: remoteVideos.values.firstOrNull { it.peerId == stageId }?.track as? VideoTrack
 		}
 		bindStage(track, stageId == "local" && useFront)
@@ -641,7 +784,11 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 			binding.stageAvatar.text = initialOf(title)
 			val key = if (stageId == "local") selfId.ifEmpty { displayName } else stageId
 			binding.stageAvatar.backgroundTintList = android.content.res.ColorStateList.valueOf(avatarColor(key))
-			binding.stageEmpty.text = if (stageId == "local") "摄像头已关闭" else "对方未开启摄像头"
+			binding.stageEmpty.text = when {
+				stageId != "local" -> "对方未开启摄像头"
+				sharingScreen -> "正在共享屏幕内容"
+				else -> "摄像头已关闭"
+			}
 		}
 		binding.stageLabel.text = title
 	}
@@ -650,13 +797,16 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 	private var pipTrack: VideoTrack? = null
 
 	private fun refreshPip() {
-		val want = localVideo?.takeIf { camOn() && stageId != "local" }
+		// 共享屏幕时小窗先显示屏幕本身：共享者能一眼确认采集是真有画面的。
+		val screen = localScreen?.takeIf { sharingScreen }
+		val want = screen ?: localVideo?.takeIf { camOn() && stageId != "local" }
 		if (pipTrack !== want) {
 			pipTrack?.removeSink(binding.pip)
 			pipTrack = want
 			want?.addSink(binding.pip)
 		}
-		binding.pip.setMirror(useFront)
+		// 屏幕画面不镜像，只有前置摄像头才需要。
+		binding.pip.setMirror(want !== screen && useFront)
 		binding.pipBox.visibility = if (want != null) View.VISIBLE else View.GONE
 	}
 
@@ -975,6 +1125,12 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		}
 	}
 
+	/** 服务端把屏幕轨的 streamId 标成 peerId-screen，source 也可能是 screen。 */
+	private fun isScreenVideo(info: RemoteTrackInfo): Boolean {
+		val source = info.source.orEmpty()
+		return source.startsWith("screen") || info.streamId.endsWith("-screen")
+	}
+
 	private fun isCinemaVideo(info: RemoteTrackInfo): Boolean {
 		val source = info.source.orEmpty()
 		if (source.startsWith("cinema") || info.streamId.endsWith("-cinema")) return true
@@ -1038,6 +1194,8 @@ class RoomActivity : AppCompatActivity(), SfuClient.Listener {
 		audioSource = null
 		surfaceHelper?.dispose()
 		surfaceHelper = null
+		// 屏幕轨独立于摄像头，离开房间时一起释放（连接马上要关，不必再走 unpublish）。
+		stopScreenShare(notifyPeer = false)
 	}
 
 	@Suppress("DEPRECATION")
